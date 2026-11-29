@@ -6,16 +6,21 @@ import { useAuth } from "@/lib/AuthContext";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { getPlanByKey } from "@/lib/plans";
 
 function SuccessPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, profile, loading: authLoading } = useAuth();
-  
-  const [status, setStatus] = useState<"loading" | "activating" | "success" | "error">("loading");
+
+  const [status, setStatus] = useState<"loading" | "activating" | "success" | "error">(
+    "loading"
+  );
   const [errorMsg, setErrorMsg] = useState("");
 
-  const planId = searchParams.get("planId") || "pro";
+  const plan = getPlanByKey(searchParams.get("plan") || searchParams.get("planId"));
   const sessionId = searchParams.get("session_id");
 
   useEffect(() => {
@@ -23,35 +28,32 @@ function SuccessPageContent() {
 
     if (!user) {
       setStatus("error");
-      setErrorMsg("Debes iniciar sesión para activar tu suscripción.");
+      setErrorMsg("Inicia sesión para activar tu suscripción.");
       return;
     }
 
     if (!sessionId) {
       setStatus("error");
-      setErrorMsg("ID de sesión de pago inválido.");
+      setErrorMsg("No encontramos la sesión de pago.");
       return;
     }
 
     async function activateSubscription() {
       setStatus("activating");
       try {
-        // Update restaurant status to SUBSCRIBED
         const restaurantRef = doc(db, "restaurants", user!.uid);
         await updateDoc(restaurantRef, {
           status: "SUBSCRIBED",
-          planId: planId,
+          planId: plan.key,
           updatedAt: new Date().toISOString(),
         });
 
-        // Update user profile
         const userRef = doc(db, "users", user!.uid);
         await updateDoc(userRef, {
           subscriptionStatus: "SUBSCRIBED",
-          planId: planId,
+          planId: plan.key,
         });
 
-        // 📧 ENVÍO DEL CORREO DE BIENVENIDA / CONFIRMACIÓN
         try {
           await fetch("/api/send-welcome", {
             method: "POST",
@@ -59,113 +61,85 @@ function SuccessPageContent() {
             body: JSON.stringify({
               email: user!.email,
               name: profile?.name || "Administrador",
-              planName: planId.toUpperCase(),
+              planName: plan.name,
             }),
           });
         } catch (mailErr) {
-          console.error("Error al disparar correo de bienvenida:", mailErr);
-          // No bloqueamos el flujo si el correo falla, la cuenta ya quedó activa
+          console.error("No se pudo enviar el correo de bienvenida:", mailErr);
         }
 
         setStatus("success");
-
-        // Redirect after a nice delay
         setTimeout(() => {
           router.push("/dashboard/mesas");
-        }, 2500);
+        }, 3000);
       } catch (err: any) {
         console.error("Activation Error:", err);
         setStatus("error");
-        setErrorMsg(err.message || "Error al conectar con el servidor para activar tu cuenta.");
+        setErrorMsg(err.message || "No se pudo activar la cuenta.");
       }
     }
 
     activateSubscription();
-  }, [user, profile, authLoading, sessionId, planId, router]);
+  }, [user, profile, authLoading, sessionId, plan.key, plan.name, router]);
 
   return (
-    <div style={{
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      minHeight: "70vh",
-      padding: "2rem"
-    }}>
-      <div className="card card--elevated" style={{
-        maxWidth: "480px",
-        width: "100%",
-        textAlign: "center",
-        padding: "3rem 2rem",
-        borderTop: "4px solid var(--color-primary)"
-      }}>
+    <div className="success-page">
+      <div className="card card--elevated success-card" aria-live="polite">
+        <div className="success-card__media">
+          <img
+            src="/images/restaurant-tables.webp"
+            alt="Mesas preparadas en un restaurante"
+            width={1200}
+            height={800}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            data-source="stand-in"
+            data-subject="restaurant dining room"
+          />
+        </div>
+
         {status === "loading" || status === "activating" ? (
           <>
-            <div className="spinner" style={{
-              width: "48px",
-              height: "48px",
-              border: "4px solid var(--color-primary-light)",
-              borderTop: "4px solid var(--color-primary)",
-              borderRadius: "50%",
-              margin: "0 auto 1.5rem",
-              animation: "spin 1s linear infinite"
-            }} />
-            <h2 className="heading-serif" style={{ fontSize: "2rem", marginBottom: "1rem" }}>
-              Verificando pago...
-            </h2>
+            <span className="loading-state__spinner success-card__spinner" aria-hidden="true" />
+            <h1 className="success-card__title">Activando tu cuenta</h1>
             <p className="text-muted">
-              Estamos validando tu transacción y configurando tu restaurante. Por favor, no cierres esta página.
+              Estamos guardando tu plan y preparando el panel. No cierres esta
+              página.
             </p>
           </>
         ) : status === "success" ? (
           <>
-            <div style={{
-              fontSize: "4rem",
-              color: "var(--color-success)",
-              marginBottom: "1.5rem",
-              animation: "scaleIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)"
-            }}>
-              ✓
+            <div className="success-card__icon success-card__icon--success" aria-hidden="true">
+              <Icon name="check" size={34} strokeWidth={2.2} />
             </div>
-            <h2 className="heading-serif" style={{ fontSize: "2.25rem", color: "var(--color-secondary)", marginBottom: "1rem" }}>
-              ¡Suscripción Activa!
-            </h2>
-            <p className="text-muted" style={{ marginBottom: "1.5rem" }}>
-              Tu restaurante ha sido activado con el plan <strong>{planId.toUpperCase()}</strong>. Serás redirigido a la consola operativa en un momento.
+            <h1 className="success-card__title">Suscripción activa</h1>
+            <p className="text-muted">
+              Tu cuenta quedó configurada con el plan <strong>{plan.name}</strong>.
+              Te llevaremos a la consola en unos segundos.
             </p>
-            <div style={{ fontSize: "0.875rem", color: "var(--color-primary)", fontWeight: 600 }}>
-              Preparando tus mesas...
-            </div>
+            <Button
+              variant="primary"
+              block
+              size="lg"
+              onClick={() => router.push("/dashboard/mesas")}
+            >
+              Ir a la consola
+            </Button>
           </>
         ) : (
           <>
-            <div style={{ fontSize: "4rem", color: "var(--color-danger)", marginBottom: "1.5rem" }}>
-              ⚠
+            <div className="success-card__icon success-card__icon--error" aria-hidden="true">
+              <Icon name="alert" size={30} />
             </div>
-            <h2 className="heading-serif" style={{ fontSize: "2rem", marginBottom: "1rem" }}>
-              Ups, algo salió mal
-            </h2>
-            <p className="text-muted" style={{ marginBottom: "2rem" }}>
-              {errorMsg}
-            </p>
-            <button
-              onClick={() => router.push("/servicios")}
-              className="btn btn--primary btn--block"
-            >
-              Volver a Planes
-            </button>
+            <h1 className="success-card__title">No pudimos activar la cuenta</h1>
+            <p className="text-muted">{errorMsg}</p>
+            <Button variant="primary" block size="lg" onClick={() => router.push("/servicios")}>
+              Volver a planes
+            </Button>
           </>
         )}
       </div>
-      <style jsx global>{`
-        @keyframes spin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes scaleIn {
-          0% { transform: scale(0); opacity: 0; }
-          100% { transform: scale(1); opacity: 1; }
-        }
-      `}</style>
     </div>
   );
 }
@@ -173,11 +147,13 @@ function SuccessPageContent() {
 export default function SuccessPage() {
   return (
     <PublicLayout>
-      <Suspense fallback={
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "70vh" }}>
-          <div className="text-muted">Cargando...</div>
-        </div>
-      }>
+      <Suspense
+        fallback={
+          <div className="success-page">
+            <div className="text-muted">Cargando...</div>
+          </div>
+        }
+      >
         <SuccessPageContent />
       </Suspense>
     </PublicLayout>

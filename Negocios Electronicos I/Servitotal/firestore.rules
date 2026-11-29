@@ -35,11 +35,14 @@ service cloud.firestore {
     // 'restaurants/{restaurantId}': Datos del local, nombre, dirección, duenoUid, configuración de mesas.
     // 'restaurants/{restaurantId}/menu': Platos (id, nombre, descripción, precio, categoría, disponible)
     match /restaurants/{restaurantId} {
-      allow read, write: if belongsToRestaurant(restaurantId);
+      // La carta pública se consulta sin sesión desde el QR de la mesa.
+      allow read: if true;
+      // Solo el dueño del restaurante puede modificar configuración o menú.
+      allow write: if isRestaurantOwner(restaurantId);
 
       match /menu/{itemId} {
-        allow read: if belongsToRestaurant(restaurantId);
-        allow write: if belongsToRestaurant(restaurantId);
+        allow read: if true;
+        allow write: if isRestaurantOwner(restaurantId);
       }
     }
 

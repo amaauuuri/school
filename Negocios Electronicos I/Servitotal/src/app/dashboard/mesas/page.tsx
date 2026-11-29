@@ -7,7 +7,7 @@ import { useFirestore } from "@/lib/FirestoreContext";
 
 export default function MesasPage() {
   const { activeOrders, restaurantConfig } = useFirestore();
-  const tableCount = restaurantConfig?.tableCount ?? 0;
+  const tableCount = restaurantConfig?.tableCount ?? 8;
   // A table is "occupied" if it has any non-paid active order
   const occupied = new Set(activeOrders.map((o) => o.mesaNumero)).size;
 

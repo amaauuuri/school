@@ -1,23 +1,18 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { getPlanByKey } from "@/lib/plans";
 
-// Inicializamos Stripe con la API Key de Sandbox
-const stripe = new Stripe(
-  "sk_test_51TwHTBGpvZwHeCQQCR6VbyGMJVymYWx6lYXZZmI0d6ysHNMxbCvzegRH9RFr9eKIy7oGN2f2HAkD0WzI7oMBEmFv00vGquvDPN",
-  {
-    apiVersion: "2022-11-15" as any,
+function getStripe() {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) {
+    throw new Error("Falta STRIPE_SECRET_KEY en las variables de entorno.");
   }
-);
-
-// Definimos precios exactos por plan
-const PLAN_PRICES: Record<string, { name: string; amount: number }> = {
-  starter: { name: "Servitotal Starter", amount: 49900 },      // $499.00 MXN
-  pro: { name: "Servitotal Pro", amount: 89900 },              // $899.00 MXN
-  enterprise: { name: "Servitotal Enterprise", amount: 149900 }, // $1,499.00 MXN
-};
+  return new Stripe(key, { apiVersion: "2022-11-15" as any });
+}
 
 export async function POST(req: Request) {
   try {
+    const stripe = getStripe();
     const { planId, userId, userEmail } = await req.json();
 
     if (!planId || !userId) {
@@ -27,22 +22,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // 🟢 1. Normalización inteligente del planId enviado desde el frontend
-    const rawId = String(planId).toLowerCase().trim();
-    let selectedKey = "starter";
-
-    if (rawId.includes("enterprise")) {
-      selectedKey = "enterprise";
-    } else if (rawId.includes("pro")) {
-      selectedKey = "pro";
-    } else if (rawId.includes("starter")) {
-      selectedKey = "starter";
-    }
-
-    const plan = PLAN_PRICES[selectedKey];
+    const plan = getPlanByKey(planId);
     const origin = req.headers.get("origin") || "http://localhost:3000";
 
-    // 🟢 2. Crear la sesión de suscripción en Stripe
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       line_items: [
@@ -50,10 +32,10 @@ export async function POST(req: Request) {
           price_data: {
             currency: "mxn",
             product_data: {
-              name: plan.name,
-              description: `Suscripción mensual al plan ${selectedKey.toUpperCase()} de Servitotal`,
+              name: `Servitotal ${plan.name}`,
+              description: `Suscripción mensual al plan ${plan.name} de Servitotal`,
             },
-            unit_amount: plan.amount,
+            unit_amount: plan.amountCents,
             recurring: {
               interval: "month",
             },
@@ -62,14 +44,12 @@ export async function POST(req: Request) {
         },
       ],
       mode: "subscription",
-      // Redirección de éxito directa al panel de administración
-      success_url: `${origin}/admin/menu?session_id={CHECKOUT_SESSION_ID}&plan=${selectedKey}`,
-      // Redirección de cancelación de regreso a la página de servicios
-      cancel_url: `${origin}/servicio`,
+      success_url: `${origin}/precios/success?session_id={CHECKOUT_SESSION_ID}&plan=${plan.key}`,
+      cancel_url: `${origin}/servicios`,
       customer_email: userEmail || undefined,
       metadata: {
         userId,
-        planId: selectedKey,
+        planId: plan.key,
       },
     });
 

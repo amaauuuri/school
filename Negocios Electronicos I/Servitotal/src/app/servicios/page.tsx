@@ -1,82 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useAuth } from "@/lib/AuthContext";
-import { ScrollReveal } from "@/components/ui/ScrollReveal";
-
-const SERVICIOS_DETALLADOS = [
-  { icon: "🗺️", title: "Mesas en tiempo real", desc: "Visualiza mesas disponibles, ocupadas o listas para cobrar al instante." },
-  { icon: "📝", title: "Comandas digitales", desc: "Levanta órdenes desde celular o tablet sin papel ni confusiones." },
-  { icon: "⚖️", title: "IVA al 16% automático", desc: "Totales exactos sin cálculos manuales en cada comanda." },
-  { icon: "💵", title: "Caja inteligente", desc: "Cobra en efectivo, tarjeta o transferencia y registra ventas al día." },
-  { icon: "📈", title: "Métricas y analíticas", desc: "Ventas, ingresos y platillos más vendidos por día y hora." },
-  { icon: "⚙️", title: "Menú personalizable", desc: "Platillos, precios y categorías adaptados a tu negocio." },
-];
-
-const DETAILED_PLANS = [
-  {
-    id: "starter_monthly",
-    name: "Starter",
-    price: 499,
-    period: "mes",
-    description: "Para cafeterías y restaurantes pequeños.",
-    tableLimit: "Hasta 8 mesas",
-    features: [
-      "Hasta 8 mesas activas",
-      "Menú y categorías ilimitados",
-      "Sincronización en tiempo real",
-      "IVA al 16% automatizado",
-      "Caja integrada",
-      "Soporte por correo",
-    ],
-    highlighted: false,
-  },
-  {
-    id: "pro_monthly",
-    name: "Pro",
-    price: 899,
-    period: "mes",
-    description: "Para restaurantes medianos en crecimiento.",
-    tableLimit: "Hasta 25 mesas",
-    features: [
-      "Hasta 25 mesas activas",
-      "Cuentas STAFF ilimitadas",
-      "Reportes en tiempo real",
-      "Gestión de personal",
-      "Multi-dispositivo",
-      "Soporte prioritario",
-    ],
-    highlighted: true,
-  },
-  {
-    id: "enterprise_monthly",
-    name: "Enterprise",
-    price: 1499,
-    period: "mes",
-    description: "Para cadenas y alto volumen operativo.",
-    tableLimit: "Hasta 50 mesas",
-    features: [
-      "Hasta 50 mesas activas",
-      "Admin y staff ilimitados",
-      "Reportes avanzados",
-      "Listo para apps móviles",
-      "Seguridad Firestore comercial",
-      "Atención personalizada",
-    ],
-    highlighted: false,
-  },
-];
-
-const WORKFLOW_STEPS = [
-  { step: "1", title: "Registra tu cuenta", desc: "Crea tu perfil de administrador en minutos." },
-  { step: "2", title: "Configura el salón", desc: "Agrega platillos, precios y número de mesas." },
-  { step: "3", title: "Atiende en vivo", desc: "Meseros, cocina y caja sincronizados al instante." },
-  { step: "4", title: "Analiza resultados", desc: "Revisa ventas del día y rendimiento del equipo." },
-];
+import { FEATURES } from "@/lib/content";
+import { PLANS } from "@/lib/plans";
 
 export default function ServiciosPage() {
   const { user } = useAuth();
@@ -84,19 +16,16 @@ export default function ServiciosPage() {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
 
   async function handleSelectPlan(planId: string) {
-    // 🟢 REGLA 1: Si no ha iniciado sesión, mandar a registrarse preservando el plan elegido
     if (!user) {
       router.push(`/registro?plan=${planId}`);
       return;
     }
 
-    // 🟢 REGLA 2: Si el usuario existe pero no ha verificado su correo, llevarlo al AuthGuard/Verificación
     if (!user.emailVerified) {
       router.push("/admin/menu");
       return;
     }
 
-    // 🟢 REGLA 3: Si tiene sesión activa y correo verificado, directo al Sandbox de Stripe
     setLoadingPlan(planId);
     try {
       const res = await fetch("/api/checkout", {
@@ -106,9 +35,9 @@ export default function ServiciosPage() {
       });
       const data = await res.json();
       if (data.url) {
-        window.location.href = data.url; // Redirección externa obligatoria a la pasarela de Stripe
+        window.location.href = data.url;
       } else {
-        alert(data.error || "Error al iniciar el proceso de pago.");
+        alert(data.error || "No se pudo iniciar el pago.");
         setLoadingPlan(null);
       }
     } catch (err) {
@@ -120,33 +49,72 @@ export default function ServiciosPage() {
 
   return (
     <PublicLayout>
-      <section className="section" style={{ paddingTop: "3.5rem", paddingBottom: "2rem" }}>
-        <div className="container">
-          <div className="section__header">
-            <span className="badge badge--primary" style={{ marginBottom: "0.75rem" }}>Servicios</span>
-            <h1 className="section__title heading-serif" style={{ fontSize: "2.5rem" }}>
-              Tecnología para tu restaurante
-            </h1>
-            <p className="text-muted text-lg" style={{ maxWidth: "600px", margin: "0 auto" }}>
-              Digitaliza tu operación de punta a punta. Rápido, intuitivo y sin infraestructura costosa.
+      <PageHeader
+        eyebrow="Servicios"
+        title="Un POS para operar y cobrar sin fricción"
+        description="Mesas, comandas y caja con una sola fuente de datos. Elige el plan según el tamaño de tu salón."
+      />
+
+      <section className="section">
+        <div className="container split-feature">
+          <div className="split-feature__copy">
+            <span className="badge badge--primary">Para quién es</span>
+            <h2 className="section__title section__title--left">
+              Para restaurantes con mesas, no para un mostrador
+            </h2>
+            <p className="section__subtitle">
+              Si tu equipo toma comandas en el salón y cierra cuentas al final,
+              este flujo está hecho para ti. No necesitas hardware especial ni
+              una app aparte.
             </p>
+            <ul className="check-list">
+              <li>
+                <Icon name="check" size={16} />
+                Cafeterías y restaurantes de barrio.
+              </li>
+              <li>
+                <Icon name="check" size={16} />
+                Equipos de 2 a 10 personas por turno.
+              </li>
+              <li>
+                <Icon name="check" size={16} />
+                Operación con mesas, propinas y cierre de caja.
+              </li>
+            </ul>
           </div>
+          <figure className="photo-frame">
+            <img
+              src="/images/restaurant-detail.webp"
+              alt="Terraza de restaurante con mesas preparadas"
+              width={1200}
+              height={800}
+              loading="lazy"
+              decoding="async"
+              data-source="stand-in"
+              data-subject="restaurant terrace"
+            />
+          </figure>
         </div>
       </section>
 
-      <section className="section" style={{ background: "var(--color-surface)", borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)" }}>
+      <section className="section section--muted">
         <div className="container">
-          <div className="service-list">
-            {SERVICIOS_DETALLADOS.map((serv, i) => (
-              <ScrollReveal key={serv.title} delay={i * 80}>
-                <div className="service-row-card hover-reveal-card">
-                  <div className="service-row-card__icon">{serv.icon}</div>
-                  <div className="service-row-card__body">
-                    <h3 className="service-row-card__title">{serv.title}</h3>
-                    <p className="service-row-card__desc">{serv.desc}</p>
-                  </div>
+          <div className="section__header">
+            <h2 className="section__title">Qué incluye</h2>
+            <p className="section__subtitle">
+              Funciones concretas para el turno, no una lista de promesas.
+            </p>
+          </div>
+
+          <div className="feature-grid feature-grid--six">
+            {FEATURES.map((feature) => (
+              <article key={feature.title} className="feature-tile">
+                <div className="feature-tile__icon" aria-hidden="true">
+                  <Icon name={feature.icon} size={22} />
                 </div>
-              </ScrollReveal>
+                <h3 className="feature-tile__title">{feature.title}</h3>
+                <p className="feature-tile__desc">{feature.description}</p>
+              </article>
             ))}
           </div>
         </div>
@@ -155,62 +123,80 @@ export default function ServiciosPage() {
       <section className="section">
         <div className="container">
           <div className="section__header">
-            <span className="badge badge--success" style={{ marginBottom: "0.75rem" }}>Planes</span>
-            <h2 className="section__title heading-serif" style={{ fontSize: "2rem" }}>Precios transparentes</h2>
-            <p className="text-muted">Elige según el volumen de mesas. Cancela cuando quieras.</p>
+            <span className="badge badge--success">Planes</span>
+            <h2 className="section__title">Precios claros</h2>
+            <p className="section__subtitle">
+              Precios mensuales en MXN, más IVA. Cancela cuando quieras.
+            </p>
+          </div>
+
+          <div className="pricing-photo-strip">
+            {[
+              {
+                src: "/images/restaurant-tables.webp",
+                alt: "Mesas preparadas en un restaurante",
+              },
+              {
+                src: "/images/dining-room.webp",
+                alt: "Platillo servido durante el servicio",
+              },
+              {
+                src: "/images/menu-coffee.webp",
+                alt: "Cafés servidos en una mesa",
+              },
+            ].map((photo) => (
+              <figure key={photo.src} className="photo-frame">
+                <img
+                  src={photo.src}
+                  alt={photo.alt}
+                  width={1200}
+                  height={800}
+                  loading="lazy"
+                  decoding="async"
+                  data-source="stand-in"
+                  data-subject="restaurant operation"
+                />
+              </figure>
+            ))}
           </div>
 
           <div className="pricing-grid">
-            {DETAILED_PLANS.map((plan) => (
-              <div key={plan.id} className={`pricing-card ${plan.highlighted ? "pricing-card--highlighted" : ""}`}>
-                {plan.highlighted && <span className="pricing-card__badge">Recomendado</span>}
-                <h3 className="pricing-card__name heading-serif">{plan.name}</h3>
-                <p className="text-muted text-sm" style={{ marginBottom: "1rem" }}>{plan.description}</p>
+            {PLANS.map((plan) => (
+              <article
+                key={plan.key}
+                className={`pricing-card ${plan.highlighted ? "pricing-card--highlighted" : ""}`}
+              >
+                {plan.highlighted && (
+                  <span className="pricing-card__badge">Recomendado</span>
+                )}
+                <h3 className="pricing-card__name">{plan.name}</h3>
+                <p className="pricing-card__description">{plan.description}</p>
                 <div className="pricing-card__price">
-                  ${plan.price}
-                  <span> / {plan.period}</span>
+                  ${plan.price.toLocaleString("es-MX")}
+                  <span> / mes</span>
                 </div>
-                <div style={{ background: "var(--color-primary-light)", color: "var(--color-primary)", fontWeight: 600, fontSize: "0.875rem", padding: "0.5rem 0.75rem", borderRadius: "var(--radius-sm)", marginBottom: "1.25rem", textAlign: "center" }}>
-                  {plan.tableLimit}
-                </div>
+                <div className="pricing-card__limit">{plan.tableLimit} mesas activas</div>
                 <ul className="pricing-card__features">
                   {plan.features.map((feature) => (
-                    <li key={feature}>{feature}</li>
+                    <li key={feature}>
+                      <Icon name="check" size={15} />
+                      <span>{feature}</span>
+                    </li>
                   ))}
                 </ul>
                 <Button
                   variant={plan.highlighted ? "primary" : "outline"}
                   block
                   size="lg"
-                  onClick={() => handleSelectPlan(plan.id)}
+                  onClick={() => handleSelectPlan(plan.key)}
                   disabled={loadingPlan !== null}
-                  style={plan.highlighted ? { backgroundColor: "#e85d04", borderColor: "#e85d04" } : {}}
+                  aria-busy={loadingPlan === plan.key}
                 >
-                  {loadingPlan === plan.id ? "Procesando..." : `Elegir ${plan.name}`}
+                  {loadingPlan === plan.key
+                    ? "Procesando..."
+                    : `Elegir ${plan.name}`}
                 </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section" style={{ background: "var(--color-surface)", borderTop: "1px solid var(--color-border)" }}>
-        <div className="container">
-          <div className="section__header">
-            <h2 className="section__title heading-serif" style={{ fontSize: "2rem" }}>
-              ¿Cómo trabaja Servitotal?
-            </h2>
-            <p className="text-muted text-lg">Cuatro pasos para digitalizar tu restaurante.</p>
-          </div>
-          <div className="grid grid--4" style={{ gap: "1.5rem" }}>
-            {WORKFLOW_STEPS.map((s) => (
-              <div key={s.step} className="card card--elevated" style={{ padding: "1.5rem" }}>
-                <div style={{ width: "40px", height: "40px", background: "var(--color-primary)", color: "white", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, marginBottom: "1rem" }}>
-                  {s.step}
-                </div>
-                <h3 style={{ fontWeight: 600, marginBottom: "0.5rem", color: "var(--color-secondary)" }}>{s.title}</h3>
-                <p className="text-sm text-muted">{s.desc}</p>
-              </div>
+              </article>
             ))}
           </div>
         </div>

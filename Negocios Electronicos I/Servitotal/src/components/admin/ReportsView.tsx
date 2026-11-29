@@ -5,10 +5,20 @@ import { formatCurrency } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Button } from "@/components/ui/Button";
 import type { SaleRecord } from "@/lib/types";
 
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  pendiente: "Pendiente",
+  cocinando: "En cocina",
+  entregado: "Entregado",
+  por_pagar: "Por cobrar",
+};
+
 export function ReportsView() {
-  const { restaurantId } = useFirestore();
+  const { restaurantId, activeOrders } = useFirestore();
   const [loading, setLoading] = useState(true);
   const [sales, setSales] = useState<SaleRecord[]>([]);
 
@@ -16,6 +26,7 @@ export function ReportsView() {
   const [filterType, setFilterType] = useState<"day" | "week" | "month" | "custom">("day");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
+  const [hourlyMetric, setHourlyMetric] = useState<"orders" | "revenue">("orders");
 
   // Fetch sales history dynamically according to range selection
   useEffect(() => {
@@ -157,6 +168,92 @@ export function ReportsView() {
   const isSingleDay =
     filterType === "day" || (filterType === "custom" && customStart && customStart === customEnd);
 
+  const hourlyBreakdown = useMemo(() => {
+    const buckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      orders: 0,
+      sales: 0,
+    }));
+
+    sales.forEach((record) => {
+      const hour = new Date(record.closedAt).getHours();
+      const bucket = buckets[hour];
+      if (!bucket) return;
+      bucket.orders += 1;
+      bucket.sales += record.totalAmount;
+    });
+
+    return buckets;
+  }, [sales]);
+
+  const hourlySummary = useMemo(() => {
+    const totalOrders = hourlyBreakdown.reduce((sum, bucket) => sum + bucket.orders, 0);
+    const peak = hourlyBreakdown.reduce(
+      (best, bucket) => (bucket.orders > best.orders ? bucket : best),
+      { hour: 0, orders: 0, sales: 0 }
+    );
+    const maxValue = Math.max(
+      1,
+      ...hourlyBreakdown.map((bucket) =>
+        hourlyMetric === "orders" ? bucket.orders : bucket.sales
+      )
+    );
+
+    return { totalOrders, peak, maxValue };
+  }, [hourlyBreakdown, hourlyMetric]);
+
+  const staffSales = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; orders: number; total: number; tips: number }
+    >();
+
+    sales.forEach((record) => {
+      const name = record.poolStaffName || record.poolStaff || "Sin asignar";
+      const current = map.get(name) ?? {
+        name,
+        orders: 0,
+        total: 0,
+        tips: 0,
+      };
+      current.orders += 1;
+      current.total += record.totalAmount;
+      current.tips +=
+        (record as SaleRecord & { tip?: number; propina?: number }).tip ??
+        (record as SaleRecord & { tip?: number; propina?: number }).propina ??
+        0;
+      map.set(name, current);
+    });
+
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [sales]);
+
+  const activeTeam = useMemo(
+    () =>
+      [...activeOrders].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      ),
+    [activeOrders]
+  );
+
+  function handleExportHourlyCsv() {
+    const header = ["Hora", "Ordenes", "Ventas", "Ticket promedio"];
+    const rows = hourlyBreakdown.map((bucket) => [
+      `${String(bucket.hour).padStart(2, "0")}:00`,
+      String(bucket.orders),
+      bucket.sales.toFixed(2),
+      (bucket.orders > 0 ? bucket.sales / bucket.orders : 0).toFixed(2),
+    ]);
+    const csv = [header, ...rows].map((row) => row.join(",")).join("\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `ordenes-por-hora-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <>
       {/* ── Filter Selector ────────────────────────────────────────────────── */}
@@ -175,74 +272,25 @@ export function ReportsView() {
             <p className="text-sm text-muted">Filtra y visualiza el historial de ventas del negocio</p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}>
-            <div
-              style={{
-                display: "flex",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--color-border)",
-                overflow: "hidden",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setFilterType("day")}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  border: "none",
-                  background: filterType === "day" ? "#e85d04" : "var(--color-surface)",
-                  color: filterType === "day" ? "white" : "var(--color-text)",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Hoy
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterType("week")}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  border: "none",
-                  background: filterType === "week" ? "#e85d04" : "var(--color-surface)",
-                  color: filterType === "week" ? "white" : "var(--color-text)",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Semana
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterType("month")}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  border: "none",
-                  background: filterType === "month" ? "#e85d04" : "var(--color-surface)",
-                  color: filterType === "month" ? "white" : "var(--color-text)",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Mes
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterType("custom")}
-                style={{
-                  padding: "0.5rem 0.75rem",
-                  border: "none",
-                  background: filterType === "custom" ? "#e85d04" : "var(--color-surface)",
-                  color: filterType === "custom" ? "white" : "var(--color-text)",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  fontSize: "0.875rem",
-                }}
-              >
-                Personalizado
-              </button>
+            <div className="segmented" role="group" aria-label="Rango de reporte">
+              {[
+                { id: "day", label: "Hoy" },
+                { id: "week", label: "Semana" },
+                { id: "month", label: "Mes" },
+                { id: "custom", label: "Personalizado" },
+              ].map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`segmented__item ${
+                    filterType === option.id ? "segmented__item--active" : ""
+                  }`}
+                  onClick={() => setFilterType(option.id as typeof filterType)}
+                  aria-pressed={filterType === option.id}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
 
             {filterType === "custom" && (
@@ -271,9 +319,7 @@ export function ReportsView() {
       </div>
 
       {loading ? (
-        <div className="text-muted" style={{ padding: "3rem", textAlign: "center" }}>
-          Cargando métricas...
-        </div>
+        <LoadingState label="Cargando métricas..." />
       ) : (
         <>
           {/* ── KPI cards ──────────────────────────────────────────────────────── */}
@@ -281,22 +327,22 @@ export function ReportsView() {
             <div className="stat-card">
               <div className="stat-card__label">Ventas totales</div>
               <div className="stat-card__value">{formatCurrency(metrics.totalSales)}</div>
-              <div className="stat-card__change">Exclusivo de platillos y menú</div>
+              <div className="stat-card__meta">Sin IVA ni propinas</div>
             </div>
             <div className="stat-card">
               <div className="stat-card__label">Ingreso por propinas</div>
               <div className="stat-card__value">{formatCurrency(metrics.totalTips)}</div>
-              <div className="stat-card__change">Acumulado para el personal</div>
+              <div className="stat-card__meta">Acumulado para el personal</div>
             </div>
             <div className="stat-card">
               <div className="stat-card__label">Órdenes concretadas</div>
               <div className="stat-card__value">{metrics.ordersToday}</div>
-              <div className="stat-card__change">En el periodo seleccionado</div>
+              <div className="stat-card__meta">En el periodo seleccionado</div>
             </div>
             <div className="stat-card">
               <div className="stat-card__label">Ticket promedio</div>
               <div className="stat-card__value">{formatCurrency(metrics.averageTicket)}</div>
-              <div className="stat-card__change">Por comanda cerrada</div>
+              <div className="stat-card__meta">Por comanda cerrada</div>
             </div>
           </div>
 
@@ -307,9 +353,10 @@ export function ReportsView() {
                 {isSingleDay ? "Ventas por hora" : "Ventas por fecha"}
               </h3>
               {metrics.chartData.length === 0 ? (
-                <div style={{ padding: "2rem", textAlign: "center", color: "var(--color-text-muted)" }}>
-                  Sin datos de ventas en este rango.
-                </div>
+                <EmptyState
+                  title="Sin ventas en este rango"
+                  description="Cambia el periodo o registra una venta para ver la gráfica."
+                />
               ) : (
                 <div style={{ overflowX: "auto", width: "100%", paddingBottom: "0.5rem" }}>
                   <div
@@ -354,7 +401,7 @@ export function ReportsView() {
                               width: "100%",
                               maxWidth: "36px",
                               height: `${heightPercent}%`,
-                              background: "linear-gradient(180deg, #ff7b00 0%, #e85d04 100%)",
+                              background: "linear-gradient(180deg, var(--color-accent) 0%, var(--color-primary) 100%)",
                               borderRadius: "6px 6px 0 0",
                               transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
                               boxShadow: "0 4px 6px -1px rgba(232, 93, 4, 0.2)",
@@ -385,9 +432,10 @@ export function ReportsView() {
             <div className="card">
               <h3 style={{ fontWeight: 600, marginBottom: "1rem" }}>Platillos más vendidos</h3>
               {metrics.topDishes.length === 0 ? (
-                <div style={{ padding: "2rem", textAlign: "center", color: "var(--color-text-muted)" }}>
-                  Sin ventas registradas en este periodo.
-                </div>
+                <EmptyState
+                  title="Sin platillos vendidos"
+                  description="Aún no hay comandas cerradas en el periodo."
+                />
               ) : (
                 <div className="reports-scroll-wrapper card-table-wrapper">
                   <table className="data-table">
@@ -413,6 +461,213 @@ export function ReportsView() {
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="grid grid--2 reports-team" style={{ marginTop: "1.5rem" }}>
+            <div className="card">
+              <div className="reports-team__header">
+                <div>
+                  <h3 className="reports-team__title">Equipo en turno</h3>
+                  <p className="hourly-card__meta">
+                    Órdenes activas y la persona que las atiende.
+                  </p>
+                </div>
+                <span className="badge badge--neutral">
+                  {activeTeam.length} activas
+                </span>
+              </div>
+
+              {activeTeam.length === 0 ? (
+                <EmptyState
+                  title="Sin órdenes activas"
+                  description="Las mesas abiertas aparecerán aquí con su responsable."
+                />
+              ) : (
+                <div className="card-table-wrapper">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Mesero</th>
+                        <th>Mesa</th>
+                        <th>Estado</th>
+                        <th>Total</th>
+                        <th>Inicio</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeTeam.map((order) => (
+                        <tr key={order.id}>
+                          <td>
+                            <strong>
+                              {order.poolStaffName || "Sin asignar"}
+                            </strong>
+                          </td>
+                          <td>Mesa {order.mesaNumero}</td>
+                          <td>{ORDER_STATUS_LABELS[order.status] ?? order.status}</td>
+                          <td>{formatCurrency(order.totalAmount)}</td>
+                          <td>
+                            {new Date(order.createdAt).toLocaleTimeString("es-MX", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div className="reports-team__header">
+                <div>
+                  <h3 className="reports-team__title">Ventas por mesero</h3>
+                  <p className="hourly-card__meta">
+                    Acumulado del periodo seleccionado.
+                  </p>
+                </div>
+                <span className="badge badge--neutral">
+                  {staffSales.length} personas
+                </span>
+              </div>
+
+              {staffSales.length === 0 ? (
+                <EmptyState
+                  title="Sin ventas por mesero"
+                  description="Cuando se cierren cuentas, aquí se verá el acumulado por persona."
+                />
+              ) : (
+                <div className="card-table-wrapper">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Mesero</th>
+                        <th>Órdenes</th>
+                        <th>Ventas</th>
+                        <th>Propinas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staffSales.map((staff) => (
+                        <tr key={staff.name}>
+                          <td>
+                            <strong>{staff.name}</strong>
+                          </td>
+                          <td>{staff.orders}</td>
+                          <td>{formatCurrency(staff.total)}</td>
+                          <td>{formatCurrency(staff.tips)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="card hourly-card">
+            <div className="hourly-card__header">
+              <div>
+                <h3 className="hourly-card__title">Órdenes por hora</h3>
+                <p className="hourly-card__meta">
+                  {isSingleDay
+                    ? "Distribución del día seleccionado."
+                    : "Suma de todos los días del periodo seleccionado."}
+                  {hourlySummary.totalOrders > 0 &&
+                    ` Hora pico: ${String(hourlySummary.peak.hour).padStart(2, "0")}:00 (${hourlySummary.peak.orders} órdenes).`}
+                </p>
+              </div>
+
+              <div className="hourly-card__actions">
+                <div className="segmented" role="group" aria-label="Métrica por hora">
+                  <button
+                    type="button"
+                    className={`segmented__item ${
+                      hourlyMetric === "orders" ? "segmented__item--active" : ""
+                    }`}
+                    onClick={() => setHourlyMetric("orders")}
+                    aria-pressed={hourlyMetric === "orders"}
+                  >
+                    Órdenes
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented__item ${
+                      hourlyMetric === "revenue" ? "segmented__item--active" : ""
+                    }`}
+                    onClick={() => setHourlyMetric("revenue")}
+                    aria-pressed={hourlyMetric === "revenue"}
+                  >
+                    Ventas
+                  </button>
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportHourlyCsv}
+                  disabled={hourlySummary.totalOrders === 0}
+                >
+                  Descargar CSV
+                </Button>
+              </div>
+            </div>
+
+            {hourlySummary.totalOrders === 0 ? (
+              <EmptyState
+                title="Sin órdenes en el periodo"
+                description="Registra una venta para ver la distribución por hora."
+              />
+            ) : (
+              <div
+                className="hourly-bars"
+                role="img"
+                aria-label={`${
+                  hourlyMetric === "orders" ? "Órdenes" : "Ventas"
+                } por hora del periodo seleccionado`}
+              >
+                {hourlyBreakdown.map((bucket) => {
+                  const value =
+                    hourlyMetric === "orders" ? bucket.orders : bucket.sales;
+                  const height = Math.max(
+                    (value / hourlySummary.maxValue) * 100,
+                    value > 0 ? 6 : 2
+                  );
+
+                  return (
+                    <div
+                      key={bucket.hour}
+                      className="hourly-bar"
+                      title={`${String(bucket.hour).padStart(2, "0")}:00 · ${
+                        bucket.orders
+                      } órdenes · ${formatCurrency(bucket.sales)}`}
+                    >
+                      <span className="hourly-bar__value">
+                        {value > 0
+                          ? hourlyMetric === "orders"
+                            ? bucket.orders
+                            : value >= 1000
+                            ? `${(value / 1000).toFixed(1)}k`
+                            : Math.round(value)
+                          : ""}
+                      </span>
+                      <div className="hourly-bar__track">
+                        <div
+                          className={`hourly-bar__fill ${
+                            value === 0 ? "hourly-bar__fill--empty" : ""
+                          }`}
+                          style={{ height: `${height}%` }}
+                        />
+                      </div>
+                      <span className="hourly-bar__label">
+                        {String(bucket.hour).padStart(2, "0")}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </>
       )}

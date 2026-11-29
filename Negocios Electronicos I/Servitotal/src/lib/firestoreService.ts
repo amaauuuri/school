@@ -25,6 +25,7 @@ import {
 import { db } from "./firebase";
 import { INITIAL_MENU, INITIAL_CONFIG } from "./mock-data";
 import type {
+  DolibarrSyncMeta,
   GlobalOrder,
   MenuItem,
   MenuCategory,
@@ -149,7 +150,8 @@ export async function createOrder(
   restaurantId: string,
   mesaNumero: number,
   items: OrderItem[],
-  staffUid: string
+  staffUid: string,
+  staffName?: string
 ): Promise<string> {
   const totalAmount = items.reduce(
     (sum, i) => sum + i.precioUnitario * i.cantidad,
@@ -164,6 +166,7 @@ export async function createOrder(
     totalAmount,
     createdAt: new Date().toISOString(),
     poolStaff: staffUid,
+    ...(staffName ? { poolStaffName: staffName } : {}),
   });
   return docRef.id;
 }
@@ -186,6 +189,18 @@ export async function updateOrderStatus(
 ): Promise<void> {
   const ref = doc(db, "orders_global", orderId);
   await updateDoc(ref, { status });
+}
+
+/**
+ * Guarda el resultado de la sincronización con Dolibarr en el pedido.
+ * No afecta a sales_history (colección inmutable).
+ */
+export async function updateOrderDolibarrSync(
+  orderId: string,
+  sync: DolibarrSyncMeta
+): Promise<void> {
+  const ref = doc(db, "orders_global", orderId);
+  await updateDoc(ref, { dolibarrSync: sync });
 }
 
 /**
@@ -215,6 +230,7 @@ export async function closeOrderAndRecord(
     paymentMethod,
     closedAt: new Date().toISOString(),
     poolStaff: order.poolStaff,
+    ...(order.poolStaffName ? { poolStaffName: order.poolStaffName } : {}),
   };
   batch.set(saleRef, saleRecord);
 
@@ -244,7 +260,9 @@ export function subscribeActiveOrders(
         totalAmount: data.totalAmount ?? 0,
         createdAt: toDate(data.createdAt),
         poolStaff: data.poolStaff ?? "",
+        ...(data.poolStaffName ? { poolStaffName: data.poolStaffName } : {}),
         paymentMethod: data.paymentMethod,
+        ...(data.dolibarrSync ? { dolibarrSync: data.dolibarrSync } : {}),
       };
     });
     callback(orders);

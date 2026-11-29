@@ -1,52 +1,64 @@
-"use client";
-
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { PageHeader } from "@/components/ui/PageHeader";
 
 export default function PrivacidadPage() {
   return (
     <PublicLayout>
-      <section className="section" style={{ paddingTop: "3.5rem", paddingBottom: "4rem" }}>
-        <div className="container" style={{ maxWidth: "800px" }}>
-          <div className="section__header" style={{ marginBottom: "2rem", textAlign: "left" }}>
-            <span className="badge badge--success" style={{ marginBottom: "0.75rem" }}>Legal</span>
-            <h1 className="section__title heading-serif" style={{ fontSize: "2.5rem" }}>
-              Aviso de Privacidad
-            </h1>
-            <p className="text-muted">Última actualización: {new Date().toLocaleDateString("es-MX")}</p>
-          </div>
+      <PageHeader
+        eyebrow="Legal"
+        title="Aviso de privacidad"
+        description="Última actualización: noviembre de 2026."
+        align="left"
+      />
 
-          <div className="card card--elevated" style={{ padding: "2rem", lineHeight: "1.7" }}>
-            <h3 style={{ fontWeight: 600, marginBottom: "0.75rem", color: "var(--color-secondary)" }}>
-              1. Responsable de la Protección de Datos
-            </h3>
-            <p className="text-muted" style={{ marginBottom: "1.5rem" }}>
-              <strong>Servitotal</strong>, desarrollado como proyecto en el Instituto Tecnológico de Puebla, es responsable del tratamiento y protección de sus datos personales recolectados a través del sitio <code>servitotal.expando.mx</code>.
+      <section className="section">
+        <div className="container container--narrow">
+          <article className="legal-card">
+            <h2>1. Responsable de los datos</h2>
+            <p>
+              Servitotal es un proyecto académico desarrollado en el Instituto
+              Tecnológico de Puebla para la materia de Negocios Electrónicos I.
+              Es responsable del tratamiento de los datos personales
+              recolectados a través de este sitio.
             </p>
 
-            <h3 style={{ fontWeight: 600, marginBottom: "0.75rem", color: "var(--color-secondary)" }}>
-              2. Datos que Recolectamos
-            </h3>
-            <p className="text-muted" style={{ marginBottom: "1.5rem" }}>
-              Para la prestación de nuestros servicios de punto de venta y contacto, únicamente solicitamos datos de identificación y contacto como: nombre, correo electrónico, teléfono y datos del establecimiento comercial.
+            <h2>2. Datos que recolectamos</h2>
+            <p>
+              Para operar el punto de venta y atender solicitudes de contacto
+              recopilamos datos de identificación y contacto: nombre, correo
+              electrónico, teléfono y datos del establecimiento.
             </p>
 
-            <h3 style={{ fontWeight: 600, marginBottom: "0.75rem", color: "var(--color-secondary)" }}>
-              3. Finalidad del Tratamiento
-            </h3>
-            <p className="text-muted" style={{ marginBottom: "1.5rem" }}>
-              Los datos recolectados se utilizan exclusivamente para: proporcionar acceso al sistema de gestión de restaurante, atender solicitudes de soporte o demostración y mejorar la experiencia de usuario.
+            <h2>3. Finalidad</h2>
+            <p>
+              Los datos se usan para dar acceso al sistema, atender soporte o
+              demostraciones y mejorar la experiencia de uso. No se venden ni se
+              comparten con terceros ajenos a la operación del servicio.
             </p>
 
-            <h3 style={{ fontWeight: 600, marginBottom: "0.75rem", color: "var(--color-secondary)" }}>
-              4. Contacto
-            </h3>
-            <p className="text-muted">
-              Si tiene dudas sobre este aviso de privacidad, puede contactarnos en:{" "}
-              <a href="mailto:servi.tootal@gmail.com" style={{ color: "var(--color-primary)", fontWeight: 600 }}>
+            <h2>4. Contacto</h2>
+            <p>
+              Para dudas sobre este aviso o para solicitar la actualización o
+              eliminación de tus datos, escribe a{" "}
+              <a href="mailto:servi.tootal@gmail.com">
                 servi.tootal@gmail.com
-              </a>.
+              </a>
+              .
             </p>
-          </div>
+          </article>
+
+          <figure className="photo-band photo-band--small">
+            <img
+              src="/images/restaurant-tables.webp"
+              alt="Mesas preparadas en un restaurante"
+              width={1200}
+              height={800}
+              loading="lazy"
+              decoding="async"
+              data-source="stand-in"
+              data-subject="restaurant dining room"
+            />
+          </figure>
         </div>
       </section>
     </PublicLayout>

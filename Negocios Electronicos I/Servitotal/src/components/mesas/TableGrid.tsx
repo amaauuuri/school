@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
+import { LoadingState } from "@/components/ui/LoadingState";
 import { STATUS_LABELS, formatCurrency, useServitotalStore } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
 import type { TableStatus } from "@/lib/types";
@@ -48,6 +50,16 @@ function TableCard({ table, selected, onSelect, onTomarOrden, onEnviarCaja }: Ta
         selected ? "table-card--selected" : ""
       }`}
       onClick={() => onSelect(table)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(table);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      aria-label={`Mesa ${table.mesaNumero}, ${STATUS_LABELS[table.status]}`}
       style={{ position: "relative" }}
     >
       <span className="table-card__number">Mesa {table.mesaNumero}</span>
@@ -69,8 +81,6 @@ function TableCard({ table, selected, onSelect, onTomarOrden, onEnviarCaja }: Ta
             width: "100%",
             fontSize: "0.75rem",
             padding: "0.375rem 0.5rem",
-            backgroundColor: "#e85d04",
-            borderColor: "#e85d04",
           }}
           onClick={(e) => {
             e.stopPropagation();
@@ -106,10 +116,11 @@ function TableCard({ table, selected, onSelect, onTomarOrden, onEnviarCaja }: Ta
 
 export function TableGrid() {
   const router = useRouter();
+  const [error, setError] = useState("");
   const { activeTableId, setActiveTableId } = useServitotalStore();
   const { activeOrders, restaurantConfig, updateOrderStatus, loadingData } = useFirestore();
 
-  const tableCount = restaurantConfig?.tableCount ?? 12;
+  const tableCount = restaurantConfig?.tableCount ?? 8;
 
   // Build an index of mesaNumero → active order
   const orderByTable = new Map<number, (typeof activeOrders)[0]>();
@@ -147,13 +158,13 @@ export function TableGrid() {
   }
 
   async function handleEnviarCaja(table: DerivedTable) {
-    if (table.orderId) {
-      try {
-        await updateOrderStatus(table.orderId, "por_pagar");
-      } catch (err) {
-        console.error("Error setting table status to por_pagar:", err);
-        alert("No se pudo enviar la orden a caja.");
-      }
+    if (!table.orderId) return;
+    try {
+      setError("");
+      await updateOrderStatus(table.orderId, "por_pagar");
+    } catch (err) {
+      console.error("Error setting table status to por_pagar:", err);
+      setError("No se pudo enviar la orden a caja. Intenta de nuevo.");
     }
   }
 
@@ -166,15 +177,17 @@ export function TableGrid() {
   }
 
   if (loadingData) {
-    return (
-      <div style={{ padding: "2rem", color: "var(--color-text-muted)", textAlign: "center" }}>
-        Cargando mesas...
-      </div>
-    );
+    return <LoadingState label="Cargando mesas..." />;
   }
 
   return (
     <>
+      {error && (
+        <div className="inline-alert inline-alert--error" role="alert">
+          {error}
+        </div>
+      )}
+
       {/* Legend */}
       <div className="legend">
         <div className="legend__item">

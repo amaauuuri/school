@@ -3,7 +3,15 @@ import { Resend } from "resend";
 
 export async function POST(req: Request) {
   try {
-    const apiKey = process.env.RESEND_API_KEY || "re_XHGJZb8t_LgrLhN7r1RKCicKrsDD2muVb";
+    const apiKey = process.env.RESEND_API_KEY;
+
+    if (!apiKey) {
+      console.error("[API send-welcome] Falta RESEND_API_KEY en el servidor.");
+      return NextResponse.json(
+        { error: "Error de configuración: falta RESEND_API_KEY." },
+        { status: 500 }
+      );
+    }
 
     const { email, name, planName } = await req.json();
 

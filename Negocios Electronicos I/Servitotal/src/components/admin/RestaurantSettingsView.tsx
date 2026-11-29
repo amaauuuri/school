@@ -2,29 +2,24 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Icon } from "@/components/ui/Icon";
 import { useFirestore } from "@/lib/FirestoreContext";
 import { useAuth, UserProfile } from "@/lib/AuthContext";
+import { getPlanByKey, getPlanTableLimit } from "@/lib/plans";
 import { collection, query, where, getDocs, doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
 
 interface StaffMember extends UserProfile {}
 
-// Helper seguro para determinar el límite de mesas según el plan activo
-function getMaxTablesByPlan(planId?: any): number {
-  const currentPlan = String(planId || "starter").toLowerCase();
-  
-  if (currentPlan.includes("pro")) return 25;
-  if (currentPlan.includes("enterprise") || currentPlan.includes("ilimitado")) return 50;
-  return 8; // Plan Starter / Básico por defecto
-}
-
 export function RestaurantSettingsView() {
   const { restaurantConfig, updateRestaurantConfig, loadingData } = useFirestore();
   const { profile, createStaffAccount } = useAuth();
 
-  // Límite máximo según la suscripción
-  const maxAllowedTables = getMaxTablesByPlan((restaurantConfig as any)?.planId);
+  const planId = (restaurantConfig as any)?.planId;
+  const currentPlan = getPlanByKey(planId);
+  const maxAllowedTables = getPlanTableLimit(planId);
 
   // URL del Menú Digital Público (Usa el slug del restaurante o su UID como fallback)
   const menuSlug = (restaurantConfig as any)?.slug || profile?.uid || "demo";
@@ -47,7 +42,7 @@ export function RestaurantSettingsView() {
   // Keep form in sync with live restaurantConfig
   useEffect(() => {
     if (restaurantConfig) {
-      const maxTables = getMaxTablesByPlan((restaurantConfig as any)?.planId);
+      const maxTables = getPlanTableLimit((restaurantConfig as any)?.planId);
       setForm({
         name: restaurantConfig.name || "",
         address: restaurantConfig.address || "",
@@ -61,7 +56,7 @@ export function RestaurantSettingsView() {
 
   async function handleSendMonthlyReport() {
     if (!form.email && !restaurantConfig?.email) {
-      setReportStatus("⚠️ Primero ingresa un correo de contacto arriba.");
+      setReportStatus("Primero ingresa un correo de contacto arriba.");
       return;
     }
   
@@ -119,10 +114,10 @@ export function RestaurantSettingsView() {
   
       if (!res.ok) throw new Error("Error al procesar el correo.");
   
-      setReportStatus("✅ ¡Reporte enviado con éxito a tu correo!");
+      setReportStatus("Reporte enviado con éxito a tu correo.");
       setTimeout(() => setReportStatus(""), 4000);
     } catch (err: any) {
-      setReportStatus("❌ Hubo un error al enviar el reporte.");
+      setReportStatus("Hubo un error al enviar el reporte.");
       console.error(err);
     } finally {
       setSendingReport(false);
@@ -222,11 +217,7 @@ export function RestaurantSettingsView() {
   }
 
   if (loadingData) {
-    return (
-      <div style={{ padding: "2rem", color: "var(--color-text-muted)", textAlign: "center" }}>
-        Cargando configuración...
-      </div>
-    );
+    return <LoadingState label="Cargando configuración..." />;
   }
 
   return (
@@ -239,8 +230,9 @@ export function RestaurantSettingsView() {
             <h3 style={{ fontWeight: 600, marginBottom: "1.25rem" }}>Datos del negocio</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div className="form-group">
-                <label className="form-label">Nombre del restaurante</label>
+                <label className="form-label" htmlFor="settings-name">Nombre del restaurante</label>
                 <input
+                  id="settings-name"
                   className="form-input"
                   placeholder="ej. La Cocina de María"
                   value={form.name}
@@ -248,8 +240,9 @@ export function RestaurantSettingsView() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Dirección</label>
+                <label className="form-label" htmlFor="settings-address">Dirección</label>
                 <input
+                  id="settings-address"
                   className="form-input"
                   placeholder="Ingresa la dirección física del restaurante (ej. Av. Reforma #123, Col. Centro, Puebla)"
                   value={form.address}
@@ -258,8 +251,9 @@ export function RestaurantSettingsView() {
               </div>
               <div className="form-row form-row--2">
                 <div className="form-group">
-                  <label className="form-label">Teléfono</label>
+                  <label className="form-label" htmlFor="settings-phone">Teléfono</label>
                   <input
+                    id="settings-phone"
                     className="form-input"
                     placeholder="ej. 5512345678"
                     value={form.phone}
@@ -267,8 +261,9 @@ export function RestaurantSettingsView() {
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Correo de contacto</label>
+                  <label className="form-label" htmlFor="settings-email">Correo de contacto</label>
                   <input
+                    id="settings-email"
                     type="email"
                     className="form-input"
                     placeholder="contacto@restaurante.com"
@@ -285,8 +280,9 @@ export function RestaurantSettingsView() {
             <h3 style={{ fontWeight: 600, marginBottom: "1.25rem" }}>Capacidad y Configuración</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div className="form-group">
-                <label className="form-label">Número de mesas en el restaurante</label>
+                <label className="form-label" htmlFor="settings-tables">Número de mesas en el restaurante</label>
                 <input
+                  id="settings-tables"
                   type="number"
                   className="form-input"
                   min={1}
@@ -300,27 +296,15 @@ export function RestaurantSettingsView() {
                   }
                 />
                 <span className="text-sm text-muted">
-                  Plan actual: <strong>{String((restaurantConfig as any)?.planId || "STARTER").toUpperCase()}</strong> (Máximo {maxAllowedTables} mesas).
+                  Plan actual: <strong>{currentPlan.name}</strong> · máximo {maxAllowedTables} mesas.
                 </span>
               </div>
 
               <div className="form-group">
-                <label className="form-label">Tasa de Impuesto (IVA)</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value="16% (IVA Fijo)"
-                  readOnly
-                  disabled
-                  style={{
-                    background: "var(--color-bg)",
-                    color: "var(--color-text-muted)",
-                    fontWeight: 600,
-                    cursor: "not-allowed",
-                  }}
-                />
+                <span className="form-label">Tasa de impuesto (IVA)</span>
+                <div className="form-static">16% · IVA fijo</div>
                 <span className="text-sm text-muted">
-                  Tasa impositiva del 16% de IVA no modificable para cumplimiento de reglamentos.
+                  El IVA se calcula automáticamente al cobrar.
                 </span>
               </div>
             </div>
@@ -332,8 +316,14 @@ export function RestaurantSettingsView() {
             {saving ? "Guardando..." : "Guardar configuración"}
           </Button>
           {saved && (
-            <span className="text-sm" style={{ color: "var(--color-success)" }}>
-              ✓ Cambios guardados
+            <span
+              className="text-sm inline-status"
+              style={{ color: "var(--color-success)" }}
+              role="status"
+              aria-live="polite"
+            >
+              <Icon name="check" size={14} />
+              Cambios guardados
             </span>
           )}
         </div>
@@ -353,7 +343,7 @@ export function RestaurantSettingsView() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", flex: 1 }}>
             <span className="text-sm"><strong>Enlace de visualización:</strong></span>
-            <a href={publicMenuUrl} target="_blank" rel="noreferrer" style={{ color: "#e85d04", fontSize: "0.875rem", wordBreak: "break-all" }}>
+            <a href={publicMenuUrl} target="_blank" rel="noreferrer" className="text-link" style={{ fontSize: "0.875rem", wordBreak: "break-all" }}>
               {publicMenuUrl}
             </a>
             <p className="text-sm text-muted" style={{ margin: 0 }}>
@@ -377,9 +367,16 @@ export function RestaurantSettingsView() {
             onClick={handleSendMonthlyReport} 
             variant="outline" 
             disabled={sendingReport}
-            style={{ borderColor: "#e85d04", color: "#e85d04", whiteSpace: "nowrap" }}
+            style={{ borderColor: "var(--color-primary)", color: "var(--color-primary-hover)", whiteSpace: "nowrap" }}
           >
-            {sendingReport ? "Enviando..." : "📩 Enviar reporte ahora"}
+            {sendingReport ? (
+              "Enviando..."
+            ) : (
+              <span className="inline-status">
+                <Icon name="mail" size={16} />
+                Enviar reporte ahora
+              </span>
+            )}
           </Button>
         </div>
         {reportStatus && (
@@ -520,7 +517,14 @@ export function RestaurantSettingsView() {
                           fontWeight: 500,
                         }}
                       >
-                        {revokingId === m.uid ? "Revocando..." : "🗑️ Revocar acceso"}
+                        {revokingId === m.uid ? (
+                          "Revocando..."
+                        ) : (
+                          <span className="inline-status">
+                            <Icon name="trash" size={15} />
+                            Revocar acceso
+                          </span>
+                        )}
                       </button>
                     </td>
                   </tr>

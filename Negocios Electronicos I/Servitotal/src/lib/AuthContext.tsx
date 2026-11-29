@@ -52,6 +52,13 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+let loggingOut = false;
+
+/** Evita que AuthGuard redirija a /login justo después de cerrar sesión. */
+export function isLoggingOut() {
+  return loggingOut;
+}
+
 export function mapFirebaseError(error: any): string {
   const code = error?.code;
   if (
@@ -273,6 +280,11 @@ useEffect(() => {
 
   // Logout
   const logout = async () => {
+    loggingOut = true;
+    setTimeout(() => {
+      loggingOut = false;
+    }, 1000);
+
     setLoading(true);
     try {
       await signOut(auth);

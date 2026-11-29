@@ -14,6 +14,8 @@ export interface MenuItem {
   category: string;
   available: boolean;
   image?: string;
+  /** ID del producto equivalente en Dolibarr (0/undefined = sin movimiento de stock) */
+  dolibarrProductId?: number;
 }
 
 export interface OrderLine {
@@ -68,6 +70,42 @@ export interface OrderItem {
   cantidad: number;
   precioUnitario: number;
   notas?: string;
+  /** Copiado desde MenuItem para enviarlo al ERP */
+  dolibarrProductId?: number;
+}
+
+export type DolibarrSyncStatus =
+  | "pending"
+  | "synced"
+  | "failed"
+  | "skipped"
+  | "synced_order_only"
+  | "invoiced"
+  | "fully_paid";
+
+export interface DolibarrSyncSteps {
+  order: boolean;
+  lines: boolean;
+  orderValidated: boolean;
+  invoice: boolean;
+  invoiceValidated: boolean;
+  payment: boolean;
+  orderClosed?: boolean;
+}
+
+/** Estado de la sincronización de una venta con Dolibarr. */
+export interface DolibarrSyncMeta {
+  status: DolibarrSyncStatus;
+  refExt?: string;
+  orderId?: number;
+  invoiceId?: number;
+  invoiceRef?: string;
+  paymentId?: number;
+  steps?: DolibarrSyncSteps;
+  failedStep?: string;
+  validated?: boolean;
+  syncedAt?: string;
+  error?: string;
 }
 
 /**
@@ -83,7 +121,9 @@ export interface GlobalOrder {
   totalAmount: number;
   createdAt: string;
   poolStaff: string; // uid of the waiter who took the order
+  poolStaffName?: string;
   paymentMethod?: PaymentMethod;
+  dolibarrSync?: DolibarrSyncMeta;
 }
 
 /**
@@ -99,6 +139,7 @@ export interface SaleRecord {
   paymentMethod: PaymentMethod;
   closedAt: string;
   poolStaff: string;
+  poolStaffName?: string;
 }
 
 /**

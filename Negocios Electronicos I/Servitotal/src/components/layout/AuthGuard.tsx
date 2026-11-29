@@ -1,9 +1,10 @@
 "use client";
 
-import { useAuth } from "@/lib/AuthContext";
+import { isLoggingOut, useAuth } from "@/lib/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { useFirestore } from "@/lib/FirestoreContext";
 
 interface AuthGuardProps {
@@ -21,9 +22,9 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
   const [cooldown, setCooldown] = useState(0);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
-  // 1. Redirigir al login si no hay sesión activa
+  // 1. Redirigir al login si no hay sesión activa (excepto al cerrar sesión)
   useEffect(() => {
-    if (!loading && !user) {
+    if (!loading && !user && !isLoggingOut()) {
       router.push("/login");
     }
   }, [user, loading, router]);
@@ -41,7 +42,7 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
     }
   }, [user, profile, loading, logout, router]);
 
-  // 🟢 3. INTERCEPTOR ESTRICTO DE FLUJO: Correo Verificado -> /servicio (Pagar) -> Admin/Dashboard
+  // 3. Interceptor de flujo: correo verificado -> /servicios (pagar) -> Admin/Dashboard
   useEffect(() => {
     if (!loading && user && !loadingData && profile) {
       if ((profile as any)?.status === "INACTIVE") return;
@@ -50,9 +51,8 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
       if (user.emailVerified && profile.role === "ADMIN") {
         const isSubscribed = (restaurantConfig as any)?.status === "SUBSCRIBED";
 
-        if (!isSubscribed && pathname !== "/servicio") {
-          // Bloquea el acceso al dashboard y lo manda directamente a elegir su plan en /servicio
-          router.push("/servicio");
+        if (!isSubscribed && pathname !== "/servicios") {
+          router.push("/servicios");
         }
       }
     }
@@ -87,7 +87,7 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
         if (user.emailVerified) {
           setMessage({ text: "¡Correo verificado con éxito! Redirigiendo a selección de plan...", type: "success" });
           setTimeout(() => {
-            router.push("/servicio");
+            router.push("/servicios");
           }, 1000);
         } else {
           setMessage({
@@ -116,7 +116,16 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
     return (
       <div className="auth-page" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
         <div className="auth-card" style={{ maxWidth: "480px", width: "100%" }}>
-          <div style={{ fontSize: "3rem", textAlign: "center", marginBottom: "1rem" }}>✉️</div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              marginBottom: "1rem",
+              color: "var(--color-primary)",
+            }}
+          >
+            <Icon name="mail" size={44} />
+          </div>
           <h1 className="auth-card__title" style={{ textAlign: "center" }}>Verificación de correo requerida</h1>
           <p className="auth-card__subtitle" style={{ textAlign: "center", marginBottom: "1.5rem" }}>
             Hemos enviado un correo a <strong>{user.email}</strong>. Por favor verifícalo para continuar con la elección de tu plan.
@@ -131,7 +140,14 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
               {cooldown > 0 ? `Reenviar en ${cooldown}s` : "Reenviar correo"}
             </Button>
 
-            <Button onClick={logout} variant="ghost" block>
+            <Button
+              onClick={async () => {
+                await logout();
+                router.push("/");
+              }}
+              variant="ghost"
+              block
+            >
               Cerrar sesión
             </Button>
           </div>
@@ -146,9 +162,9 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
     );
   }
 
-  // 🔴 PASO 3 Y 4 DEL PLAN: Si el usuario ya verificó su correo pero NO está suscrito, bloquear cualquier pantalla de admin y mandarlo a /servicio
+  // Si el usuario verificó su correo pero no está suscrito, se le envía a elegir plan.
   const isSubscribed = (restaurantConfig as any)?.status === "SUBSCRIBED";
-  if (profile?.role === "ADMIN" && !isSubscribed && pathname !== "/servicio") {
+  if (profile?.role === "ADMIN" && !isSubscribed && pathname !== "/servicios") {
     return null;
   }
 

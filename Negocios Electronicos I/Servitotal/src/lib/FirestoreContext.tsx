@@ -24,8 +24,11 @@ import {
   updateOrderStatus as fsUpdateOrderStatus,
   closeOrderAndRecord as fsCloseOrderAndRecord,
   importMenuItemsBatch as fsImportMenuItemsBatch,
+  updateOrderDolibarrSync as fsUpdateOrderDolibarrSync,
 } from "./firestoreService";
+import { buildDolibarrPayload, syncSaleToDolibarr } from "./dolibarrSync";
 import type {
+  DolibarrSyncMeta,
   GlobalOrder,
   MenuItem,
   MenuCategory,
@@ -58,7 +61,12 @@ interface FirestoreContextType {
   updateRestaurantConfig: (data: Partial<RestaurantConfig>) => Promise<void>;
 
   // Order actions
-  createOrder: (mesaNumero: number, items: OrderItem[], staffUid: string) => Promise<string>;
+  createOrder: (
+    mesaNumero: number,
+    items: OrderItem[],
+    staffUid: string,
+    staffName?: string
+  ) => Promise<string>;
   updateOrderItems: (orderId: string, items: OrderItem[]) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   closeOrderAndRecord: (order: GlobalOrder, paymentMethod: PaymentMethod, tipAmount?: number) => Promise<void>;
@@ -165,9 +173,20 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createOrder = useCallback(
-    async (mesaNumero: number, items: OrderItem[], staffUid: string) => {
+    async (
+      mesaNumero: number,
+      items: OrderItem[],
+      staffUid: string,
+      staffName?: string
+    ) => {
       if (!restaurantId) return "";
-      return await fsCreateOrder(restaurantId, mesaNumero, items, staffUid);
+      return await fsCreateOrder(
+        restaurantId,
+        mesaNumero,
+        items,
+        staffUid,
+        staffName
+      );
     },
     [restaurantId]
   );
@@ -189,7 +208,65 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
   const closeOrderAndRecord = useCallback(
     async (order: GlobalOrder, paymentMethod: PaymentMethod, tipAmount: number = 0) => {
       const taxRate = restaurantConfig?.taxRate ?? 0.16;
+
+      // 1. Operación crítica: cerrar la venta en Firestore.
       await fsCloseOrderAndRecord(order, paymentMethod, taxRate, tipAmount);
+
+      // 2. Sincronización best-effort: NO se espera, NO bloquea la UI.
+      void (async () => {
+        const result = await syncSaleToDolibarr(
+          buildDolibarrPayload(
+            order,
+            paymentMethod,
+            tipAmount,
+            taxRate,
+            restaurantConfig
+              ? {
+                  name: restaurantConfig.name,
+                  address: restaurantConfig.address,
+                  phone: restaurantConfig.phone,
+                  email: restaurantConfig.email,
+                }
+              : undefined
+          )
+        );
+
+        const syncedAt = new Date().toISOString();
+        const status =
+          result.status ?? (result.ok ? "fully_paid" : "failed");
+
+        const meta: DolibarrSyncMeta = {
+          status,
+          refExt: result.refExt ?? `SERVITOTAL-${order.id}`,
+          syncedAt,
+          ...(result.orderId ? { orderId: result.orderId } : {}),
+          ...(result.invoiceId ? { invoiceId: result.invoiceId } : {}),
+          ...(result.invoiceRef ? { invoiceRef: result.invoiceRef } : {}),
+          ...(result.paymentId ? { paymentId: result.paymentId } : {}),
+          ...(result.steps ? { steps: result.steps } : {}),
+          ...(result.failedStep ? { failedStep: result.failedStep } : {}),
+          ...(typeof result.validated === "boolean"
+            ? { validated: result.validated }
+            : {}),
+          ...(status === "failed" || result.error
+            ? { error: result.error ?? "Error desconocido" }
+            : {}),
+        };
+
+        // Trazabilidad; si falla el update no afecta al cobro.
+        fsUpdateOrderDolibarrSync(order.id, meta).catch(() => {});
+
+        if (status === "failed") {
+          console.error("[dolibarr-sync] Venta no sincronizada:", result.error);
+        } else if (status !== "fully_paid" && status !== "skipped") {
+          console.warn(
+            `[dolibarr-sync] Sincronización parcial (${status}):`,
+            result.error ?? "sin detalle"
+          );
+        }
+      })().catch((err) => {
+        console.error("[dolibarr-sync] Error inesperado:", err);
+      });
     },
     [restaurantConfig]
   );

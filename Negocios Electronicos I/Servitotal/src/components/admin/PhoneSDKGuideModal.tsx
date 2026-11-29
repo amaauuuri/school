@@ -13,7 +13,7 @@ export function PhoneSDKGuideModal({ open, onClose }: PhoneSDKGuideModalProps) {
   const [activePlatform, setActivePlatform] = useState<"web" | "ios" | "android">("web");
 
   return (
-    <Modal open={open} onClose={onClose} title="📱 Guía de Integración SDK: Autenticación por Teléfono Celular">
+    <Modal open={open} onClose={onClose} title="Guía de integración SDK: autenticación por teléfono">
       <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem", maxHeight: "70vh", overflowY: "auto" }}>
         <p style={{ fontSize: "0.875rem", color: "var(--color-text-muted)" }}>
           Guía técnica oficial de Firebase para habilitar y conectar la verificación SMS en clientes Web, iOS y Android.
@@ -26,21 +26,21 @@ export function PhoneSDKGuideModal({ open, onClose }: PhoneSDKGuideModalProps) {
             className={`btn btn--sm ${activePlatform === "web" ? "btn--primary" : "btn--ghost"}`}
             onClick={() => setActivePlatform("web")}
           >
-            🌐 Web SDK
+            Web SDK
           </button>
           <button
             type="button"
             className={`btn btn--sm ${activePlatform === "ios" ? "btn--primary" : "btn--ghost"}`}
             onClick={() => setActivePlatform("ios")}
           >
-            🍏 iOS (Swift)
+            iOS (Swift)
           </button>
           <button
             type="button"
             className={`btn btn--sm ${activePlatform === "android" ? "btn--primary" : "btn--ghost"}`}
             onClick={() => setActivePlatform("android")}
           >
-            🤖 Android (Kotlin/Gradle)
+            Android (Kotlin/Gradle)
           </button>
         </div>
 

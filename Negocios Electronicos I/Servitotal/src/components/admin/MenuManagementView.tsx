@@ -3,8 +3,12 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { LoadingState } from "@/components/ui/LoadingState";
+import { Icon } from "@/components/ui/Icon";
 import { formatCurrency } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
+import { useAuth } from "@/lib/AuthContext";
 import type { MenuItem } from "@/lib/types";
 
 const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Postres"];
@@ -20,6 +24,7 @@ const EMPTY_FORM = {
   price: "",
   category: "Alimentos",
   available: true,
+  dolibarrProductId: "",
 };
 
 // Helper de parseo CSV
@@ -73,7 +78,9 @@ export function MenuManagementView() {
     restaurantConfig,
     updateRestaurantConfig,
     loadingData,
+    restaurantId,
   } = useFirestore();
+  const { user } = useAuth();
 
   // Create / Edit states
   const [modalOpen, setModalOpen] = useState(false);
@@ -82,6 +89,8 @@ export function MenuManagementView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [syncingMenu, setSyncingMenu] = useState(false);
+  const [menuSyncStatus, setMenuSyncStatus] = useState("");
 
   // Import states
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -117,6 +126,9 @@ export function MenuManagementView() {
       price: String(item.price),
       category: item.category,
       available: item.available,
+      dolibarrProductId: item.dolibarrProductId
+        ? String(item.dolibarrProductId)
+        : "",
     });
     setModalOpen(true);
   }
@@ -131,12 +143,16 @@ export function MenuManagementView() {
     if (!form.name || isNaN(price)) return;
     setSaving(true);
     try {
+      const parsedDolibarrId = parseInt(form.dolibarrProductId, 10);
       const payload = {
         name: form.name,
         description: form.description,
         price,
         category: form.category,
         available: form.available,
+        dolibarrProductId: Number.isFinite(parsedDolibarrId)
+          ? parsedDolibarrId
+          : 0,
       };
       if (editingId) {
         await updateMenuItem(editingId, payload);
@@ -163,6 +179,52 @@ export function MenuManagementView() {
 
   async function toggleAvailability(item: MenuItem) {
     await updateMenuItem(item.id, { available: !item.available });
+  }
+
+  async function handleSyncFromDolibarr() {
+    if (!user || !restaurantId) {
+      setMenuSyncStatus("No hay una sesión o restaurante disponible.");
+      return;
+    }
+
+    setSyncingMenu(true);
+    setMenuSyncStatus("Consultando el catálogo de Dolibarr...");
+
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(
+        `/api/sync-menu-from-dolibarr?restaurantId=${encodeURIComponent(
+          restaurantId
+        )}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+
+      setMenuSyncStatus(
+        `Sincronizado: ${data.created ?? 0} nuevos, ${
+          data.updated ?? 0
+        } actualizados.`
+      );
+      setTimeout(() => setMenuSyncStatus(""), 5000);
+    } catch (err) {
+      console.error("Menu sync error:", err);
+      setMenuSyncStatus(
+        err instanceof Error
+          ? `No se pudo sincronizar: ${err.message}`
+          : "No se pudo sincronizar el menú."
+      );
+    } finally {
+      setSyncingMenu(false);
+    }
   }
 
   // AI Import handling
@@ -211,6 +273,16 @@ export function MenuManagementView() {
               String(raw.available).toLowerCase() === "sí";
           }
 
+          const parsedDolibarrId = parseInt(
+            String(
+              raw.dolibarrProductId ??
+                raw.dolibarr_product_id ??
+                raw.id_dolibarr ??
+                ""
+            ),
+            10
+          );
+
           const errors: string[] = [];
           if (!name) errors.push("Falta nombre");
           if (price <= 0) errors.push("Precio inválido o <= 0");
@@ -221,6 +293,9 @@ export function MenuManagementView() {
             price,
             category,
             available,
+            dolibarrProductId: Number.isFinite(parsedDolibarrId)
+              ? parsedDolibarrId
+              : 0,
             error: errors.length > 0 ? errors.join(", ") : undefined,
           };
         }
@@ -299,86 +374,132 @@ export function MenuManagementView() {
   }
 
   if (loadingData) {
-    return (
-      <div style={{ padding: "2rem", color: "var(--color-text-muted)", textAlign: "center" }}>
-        Cargando menú...
-      </div>
-    );
+    return <LoadingState label="Cargando menú..." />;
   }
 
   return (
     <>
       <div className="page-header">
         <p className="text-muted">{menu.length} platillos en el menú</p>
-        <div className="page-header__actions" style={{ display: "flex", gap: "0.5rem" }}>
-          <Button variant="outline" onClick={() => setCatModalOpen(true)}>📁 Categorías</Button>
-          <Button variant="outline" onClick={() => setImportModalOpen(true)}>🤖 Importar Menú (IA)</Button>
-          <Button variant="primary" onClick={openCreate}>+ Agregar platillo</Button>
+        <div className="page-header__actions" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          <Button variant="outline" onClick={() => setCatModalOpen(true)}>
+            Categorías
+          </Button>
+          <Button variant="outline" onClick={() => setImportModalOpen(true)}>
+            Importar CSV/JSON
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleSyncFromDolibarr}
+            disabled={syncingMenu}
+          >
+            <Icon name="sync" size={16} />
+            {syncingMenu ? "Sincronizando..." : "Sincronizar Dolibarr"}
+          </Button>
+          <Button variant="primary" onClick={openCreate}>
+            <Icon name="plus" size={16} />
+            Agregar platillo
+          </Button>
         </div>
       </div>
 
-      {/* Mobile cards */}
-      <div className="menu-admin-cards">
-        {menu.map((item) => (
-          <div key={item.id} className="menu-admin-card">
-            <div className="menu-admin-card__header">
-              <div>
-                <strong>{item.name}</strong>
-                <div className="text-sm text-muted">{item.description}</div>
-              </div>
-              <button type="button" className={`toggle ${item.available ? "toggle--on" : ""}`} onClick={() => toggleAvailability(item)} aria-label="Disponibilidad">
-                <span className="toggle__knob" />
-              </button>
-            </div>
-            <div className="text-sm" style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-              <span><strong>{formatCurrency(item.price)}</strong></span>
-              <span className="badge badge--neutral" style={{ textTransform: "none" }}>{item.category}</span>
-            </div>
-            <div className="menu-admin-card__actions">
-              <Button variant="outline" size="sm" onClick={() => openEdit(item)}>Editar</Button>
-              <Button variant="danger" size="sm" onClick={() => openDeleteConfirm(item)}>Eliminar</Button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {menuSyncStatus && (
+        <p className="text-sm text-muted menu-sync-status" role="status" aria-live="polite">
+          {menuSyncStatus}
+        </p>
+      )}
 
-      {/* Desktop table */}
-      <div className="menu-admin-table card card-table-wrapper" style={{ padding: 0 }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Platillo</th>
-              <th>Categoría</th>
-              <th>Precio</th>
-              <th>Disponible</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
+      {menu.length === 0 ? (
+        <EmptyState
+          icon={<Icon name="menu" size={28} />}
+          title="Tu menú está vacío"
+          description="Agrega tu primer platillo o importa un archivo CSV/JSON."
+          action={
+            <Button variant="primary" onClick={openCreate}>
+              Agregar platillo
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {/* Mobile cards */}
+          <div className="menu-admin-cards">
             {menu.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <strong>{item.name}</strong>
-                  <div className="text-sm text-muted">{item.description}</div>
-                </td>
-                <td>{item.category}</td>
-                <td>{formatCurrency(item.price)}</td>
-                <td>
-                  <button type="button" className={`toggle ${item.available ? "toggle--on" : ""}`} onClick={() => toggleAvailability(item)} aria-label="Toggle disponibilidad">
+              <div key={item.id} className="menu-admin-card">
+                <div className="menu-admin-card__header">
+                  <div>
+                    <strong>{item.name}</strong>
+                    <div className="text-sm text-muted">{item.description}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`toggle ${item.available ? "toggle--on" : ""}`}
+                    onClick={() => toggleAvailability(item)}
+                    role="switch"
+                    aria-checked={item.available}
+                    aria-label={`Disponibilidad de ${item.name}`}
+                  >
                     <span className="toggle__knob" />
                   </button>
-                </td>
-                <td style={{ whiteSpace: "nowrap" }}>
-                  <div style={{ display: "flex", gap: "0.5rem" }}>
-                    <Button variant="outline" size="sm" onClick={() => openEdit(item)}>Editar</Button>
-                    <Button variant="danger" size="sm" onClick={() => openDeleteConfirm(item)}>Eliminar</Button>
-                  </div>
-                </td>
-              </tr>
+                </div>
+                <div className="text-sm" style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+                  <span><strong>{formatCurrency(item.price)}</strong></span>
+                  <span className="badge badge--neutral" style={{ textTransform: "none" }}>{item.category}</span>
+                </div>
+                <div className="menu-admin-card__actions">
+                  <Button variant="outline" size="sm" onClick={() => openEdit(item)}>Editar</Button>
+                  <Button variant="danger" size="sm" onClick={() => openDeleteConfirm(item)}>Eliminar</Button>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+
+          {/* Desktop table */}
+          <div className="menu-admin-table card card-table-wrapper" style={{ padding: 0 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Platillo</th>
+                  <th>Categoría</th>
+                  <th>Precio</th>
+                  <th>Disponible</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {menu.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.name}</strong>
+                      <div className="text-sm text-muted">{item.description}</div>
+                    </td>
+                    <td>{item.category}</td>
+                    <td>{formatCurrency(item.price)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`toggle ${item.available ? "toggle--on" : ""}`}
+                        onClick={() => toggleAvailability(item)}
+                        role="switch"
+                        aria-checked={item.available}
+                        aria-label={`Disponibilidad de ${item.name}`}
+                      >
+                        <span className="toggle__knob" />
+                      </button>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                        <Button variant="outline" size="sm" onClick={() => openEdit(item)}>Editar</Button>
+                        <Button variant="danger" size="sm" onClick={() => openDeleteConfirm(item)}>Eliminar</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <Modal
         open={modalOpen}
@@ -387,7 +508,7 @@ export function MenuManagementView() {
         footer={
           <>
             <Button variant="outline" onClick={() => setModalOpen(false)} disabled={saving}>Cancelar</Button>
-            <Button variant="primary" onClick={handleSave} disabled={saving} style={{ backgroundColor: "#e85d04", borderColor: "#e85d04" }}>
+            <Button variant="primary" onClick={handleSave} disabled={saving}>
               {saving ? "Guardando..." : "Guardar"}
             </Button>
           </>
@@ -395,26 +516,38 @@ export function MenuManagementView() {
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           <div className="form-group">
-            <label className="form-label">Nombre</label>
-            <input className="form-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ej. Tacos al Pastor" />
+            <label className="form-label" htmlFor="menu-name">Nombre</label>
+            <input id="menu-name" className="form-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ej. Tacos al Pastor" />
           </div>
           <div className="form-group">
-            <label className="form-label">Descripción</label>
-            <textarea className="form-textarea" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ingredientes y porciones..." />
+            <label className="form-label" htmlFor="menu-description">Descripción</label>
+            <textarea id="menu-description" className="form-textarea" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ingredientes y porciones..." />
           </div>
           <div className="form-row form-row--2">
             <div className="form-group">
-              <label className="form-label">Precio (MXN)</label>
-              <input type="number" className="form-input" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+              <label className="form-label" htmlFor="menu-price">Precio (MXN)</label>
+              <input id="menu-price" type="number" className="form-input" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
             </div>
             <div className="form-group">
-              <label className="form-label">Categoría</label>
-              <select className="form-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <label className="form-label" htmlFor="menu-category">Categoría</label>
+              <select id="menu-category" className="form-select" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                 {categoriesList.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
                 ))}
               </select>
             </div>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="menu-dolibarr-id">ID producto Dolibarr (opcional)</label>
+            <input
+              id="menu-dolibarr-id"
+              type="number"
+              className="form-input"
+              min="0"
+              value={form.dolibarrProductId}
+              onChange={(e) => setForm({ ...form, dolibarrProductId: e.target.value })}
+              placeholder="0 = no descuenta stock"
+            />
           </div>
         </div>
       </Modal>
@@ -426,7 +559,7 @@ export function MenuManagementView() {
         footer={
           <>
             <Button variant="outline" onClick={() => setCatModalOpen(false)} disabled={saving}>Cancelar</Button>
-            <Button variant="primary" onClick={handleSaveCategories} disabled={saving} style={{ backgroundColor: "#e85d04", borderColor: "#e85d04" }}>
+            <Button variant="primary" onClick={handleSaveCategories} disabled={saving}>
               {saving ? "Guardando..." : "Guardar"}
             </Button>
           </>
@@ -480,7 +613,7 @@ export function MenuManagementView() {
       <Modal
         open={importModalOpen}
         onClose={closeImportModal}
-        title="🤖 Importación Masiva (IA)"
+        title="Importar menú"
         footer={
           <>
             <Button variant="outline" onClick={closeImportModal} disabled={importing}>
@@ -520,7 +653,9 @@ export function MenuManagementView() {
             }}
             onClick={() => document.getElementById("import-file-input")?.click()}
           >
-            <div className="import-dropzone__icon">📁</div>
+            <div className="import-dropzone__icon" aria-hidden="true">
+              <Icon name="upload" size={24} />
+            </div>
             <div className="import-dropzone__title">Arrastra y suelta tu archivo aquí</div>
             <div className="import-dropzone__subtitle">
               o haz clic para explorar en tu equipo (.csv, .json)
@@ -542,7 +677,8 @@ export function MenuManagementView() {
               className="badge badge--danger"
               style={{ padding: "0.5rem 1.25rem", borderRadius: "8px", textTransform: "none", width: "100%" }}
             >
-              ⚠️ {importError}
+              <Icon name="alert" size={16} />
+              {importError}
             </div>
           )}
 

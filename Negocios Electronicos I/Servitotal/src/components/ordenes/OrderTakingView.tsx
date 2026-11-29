@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon } from "@/components/ui/Icon";
 import { formatCurrency, useServitotalStore } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
 import { useAuth } from "@/lib/AuthContext";
@@ -20,10 +22,11 @@ export function OrderTakingView() {
   const { activeTableId, setActiveTableId } = useServitotalStore();
   const { menu, activeOrders, createOrder, updateOrderItems, updateOrderStatus, restaurantConfig } =
     useFirestore();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   // The mesaNumero is stored as a string in activeTableId
   const mesaNumero = activeTableId ? parseInt(activeTableId, 10) : null;
@@ -102,7 +105,12 @@ export function OrderTakingView() {
           // Prevent multiple concurrent creation calls
           if (creationPending.current) return;
           creationPending.current = true;
-          const newId = await createOrder(mesaNumero, cartRef.current, user.uid);
+          const newId = await createOrder(
+            mesaNumero,
+            cartRef.current,
+            user.uid,
+            profile?.name
+          );
           prevOrderId.current = newId;
           creationPending.current = false;
         }
@@ -116,7 +124,15 @@ export function OrderTakingView() {
     return () => {
       clearTimeout(delayDebounce);
     };
-  }, [cart, mesaNumero, user, activeOrder, createOrder, updateOrderItems]);
+  }, [
+    cart,
+    mesaNumero,
+    user,
+    profile?.name,
+    activeOrder,
+    createOrder,
+    updateOrderItems,
+  ]);
 
   // ─── Cart helpers ──────────────────────────────────────────────────────────
 
@@ -124,8 +140,18 @@ export function OrderTakingView() {
     setCart((prev) => {
       const existing = prev.find((c) => c.platilloId === item.id);
       if (existing) {
+        const mappedProductId =
+          existing.dolibarrProductId ?? item.dolibarrProductId;
         return prev.map((c) =>
-          c.platilloId === item.id ? { ...c, cantidad: c.cantidad + 1 } : c
+          c.platilloId === item.id
+            ? {
+                ...c,
+                cantidad: c.cantidad + 1,
+                ...(mappedProductId
+                  ? { dolibarrProductId: mappedProductId }
+                  : {}),
+              }
+            : c
         );
       }
       return [
@@ -136,6 +162,9 @@ export function OrderTakingView() {
           cantidad: 1,
           precioUnitario: item.price,
           notas: "",
+          ...(item.dolibarrProductId
+            ? { dolibarrProductId: item.dolibarrProductId }
+            : {}),
         },
       ];
     });
@@ -169,20 +198,24 @@ export function OrderTakingView() {
   async function handleSendToPay() {
     if (!mesaNumero || cart.length === 0 || !user) return;
     setSaving(true);
+    setError("");
     try {
       if (activeOrder) {
-        // Persist local cart, then flag as por_pagar
         await updateOrderItems(activeOrder.id, cart);
         await updateOrderStatus(activeOrder.id, "por_pagar");
       } else {
-        const newId = await createOrder(mesaNumero, cart, user.uid);
+        const newId = await createOrder(
+          mesaNumero,
+          cart,
+          user.uid,
+          profile?.name
+        );
         await updateOrderStatus(newId, "por_pagar");
       }
-      // Redirect back to map
       setActiveTableId(null);
     } catch (err) {
       console.error(err);
-      alert("Error al enviar a caja.");
+      setError("No se pudo enviar la orden a caja. Intenta de nuevo.");
     } finally {
       setSaving(false);
     }
@@ -192,11 +225,11 @@ export function OrderTakingView() {
 
   if (!mesaNumero) {
     return (
-      <div className="empty-state">
-        <div className="empty-state__icon">🪑</div>
-        <h3 className="empty-state__title">Selecciona una mesa</h3>
-        <p>Ve al mapa de mesas y elige una mesa para comenzar la orden.</p>
-      </div>
+      <EmptyState
+        icon={<Icon name="table" size={28} />}
+        title="Selecciona una mesa"
+        description="Ve al mapa de mesas y elige una para comenzar la orden."
+      />
     );
   }
 
@@ -204,6 +237,11 @@ export function OrderTakingView() {
     <div className="menu-layout">
       {/* ── Left: menu + table selector ───────────────────────────────────── */}
       <div>
+        {error && (
+          <div className="inline-alert inline-alert--error" role="alert">
+            {error}
+          </div>
+        )}
         <div
           style={{
             display: "flex",
@@ -238,6 +276,7 @@ export function OrderTakingView() {
               type="button"
               className={`category-tab ${activeCategory === cat ? "category-tab--active" : ""}`}
               onClick={() => setActiveCategory(cat)}
+              aria-pressed={activeCategory === cat}
             >
               {cat}
             </button>
@@ -264,8 +303,11 @@ export function OrderTakingView() {
             </button>
           ))}
           {filteredMenu.length === 0 && (
-            <div style={{ gridColumn: "1/-1", padding: "3rem", textAlign: "center", color: "var(--color-text-muted)" }}>
-              No hay platillos disponibles en esta sección.
+            <div style={{ gridColumn: "1/-1" }}>
+              <EmptyState
+                title="Sin platillos disponibles"
+                description="Configura el menú o cambia de categoría."
+              />
             </div>
           )}
         </div>
@@ -275,8 +317,12 @@ export function OrderTakingView() {
       <aside className="order-cart">
         <div className="order-cart__header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span>Orden · Mesa {mesaNumero}</span>
-          <span style={{ fontSize: "0.75rem", fontWeight: 500, color: saving ? "var(--color-primary)" : "var(--color-success)" }}>
-            {saving ? "🔄 Guardando..." : "✓ Sincronizado"}
+          <span
+            className={`sync-status ${saving ? "sync-status--saving" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            {saving ? "Guardando..." : "Sincronizado"}
           </span>
         </div>
         
@@ -354,10 +400,8 @@ export function OrderTakingView() {
             onClick={handleSendToPay}
             disabled={saving}
             style={{
-              backgroundColor: "#e85d04",
-              borderColor: "#e85d04",
-              boxShadow: "0 10px 25px -5px rgba(232, 93, 4, 0.4)",
-              fontWeight: 700
+              boxShadow: "0 10px 25px -5px rgba(232, 93, 4, 0.35)",
+              fontWeight: 700,
             }}
           >
             {saving ? "Procesando..." : `Enviar a Caja (${formatCurrency(cartTotal)})`}

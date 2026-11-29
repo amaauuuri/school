@@ -3,10 +3,28 @@
 import { FormEvent, useState } from "react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
+import { Icon } from "@/components/ui/Icon";
+import { PageHeader } from "@/components/ui/PageHeader";
 
 const ITP_MAP_EMBED =
   "https://maps.google.com/maps?q=Instituto+Tecnol%C3%B3gico+de+Puebla,+Av.+Tecnol%C3%B3gico+725,+Puebla&hl=es&z=16&output=embed";
+
+const CONTACT_EMAIL = "servi.tootal@gmail.com";
+
+const CONTACT_SLIDES = [
+  {
+    src: "/images/dining-room.webp",
+    alt: "Platillo servido en una mesa durante el servicio",
+  },
+  {
+    src: "/images/restaurant-detail.webp",
+    alt: "Terraza de restaurante con mesas preparadas",
+  },
+  {
+    src: "/images/restaurant-tables.webp",
+    alt: "Mesas preparadas en un restaurante",
+  },
+];
 
 export default function ContactoPage() {
   const [name, setName] = useState("");
@@ -14,49 +32,230 @@ export default function ContactoPage() {
   const [phone, setPhone] = useState("");
   const [restaurantName, setRestaurantName] = useState("");
   const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [showModal, setShowModal] = useState(false);
+  const [status, setStatus] = useState("");
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  function moveSlide(direction: number) {
+    setActiveSlide(
+      (current) =>
+        (current + direction + CONTACT_SLIDES.length) % CONTACT_SLIDES.length
+    );
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setSending(true);
-    setTimeout(() => {
-      setSending(false);
-      setShowModal(true);
-      setName("");
-      setEmail("");
-      setPhone("");
-      setRestaurantName("");
-      setMessage("");
-    }, 1000);
+
+    const subject = `Contacto Servitotal · ${restaurantName || name}`;
+    const body = [
+      `Nombre: ${name}`,
+      `Correo: ${email}`,
+      phone ? `Teléfono: ${phone}` : null,
+      restaurantName ? `Restaurante: ${restaurantName}` : null,
+      "",
+      message,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
+      subject
+    )}&body=${encodeURIComponent(body)}`;
+    setStatus("Se abrió tu cliente de correo con el mensaje listo para enviar.");
   }
 
   return (
     <PublicLayout>
-      <section className="section" style={{ paddingTop: "3.5rem", paddingBottom: "2rem" }}>
-        <div className="container">
-          <div className="section__header" style={{ marginBottom: "1.5rem" }}>
-            <span className="badge badge--success" style={{ marginBottom: "0.75rem" }}>Contacto</span>
-            <h1 className="section__title heading-serif" style={{ fontSize: "2.5rem" }}>
-              Escríbenos
-            </h1>
-            <p className="text-muted text-lg" style={{ maxWidth: "480px", margin: "0 auto" }}>
-              Demostración, soporte o dudas sobre el proyecto.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow="Contacto"
+        title="Hablemos de tu restaurante"
+        description="Dudas, soporte o una demostración del sistema. Respondemos por correo."
+      />
 
-      <section className="section" style={{ background: "var(--color-surface)", borderTop: "1px solid var(--color-border)" }}>
+      <section className="section section--muted">
         <div className="container">
-          <div className="grid grid--2" style={{ gap: "2.5rem", alignItems: "start" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-              <div className="card card--elevated" style={{ padding: "0", overflow: "hidden" }}>
-                <div style={{ padding: "1.25rem 1.5rem 0.75rem" }}>
-                  <h2 className="heading-serif" style={{ fontSize: "1.35rem", marginBottom: "0.35rem", color: "var(--color-secondary)" }}>
-                    Instituto Tecnológico de Puebla
-                  </h2>
-                  <p className="text-sm text-muted">Sede de desarrollo del proyecto</p>
+          <div className="contact-grid">
+            <div className="contact-card" id="contacto-form">
+              <h2 className="contact-card__title">Envíanos un mensaje</h2>
+              <form onSubmit={handleSubmit}>
+                <div className="form-stack">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="contactName">
+                      Nombre
+                    </label>
+                    <input
+                      id="contactName"
+                      type="text"
+                      className="form-input"
+                      placeholder="Ana Martínez"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-row form-row--2">
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="contactEmail">
+                        Correo
+                      </label>
+                      <input
+                        id="contactEmail"
+                        type="email"
+                        className="form-input"
+                        placeholder="ana@restaurante.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="contactPhone">
+                        Teléfono
+                      </label>
+                      <input
+                        id="contactPhone"
+                        type="tel"
+                        className="form-input"
+                        placeholder="5512345678"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="contactRestaurant">
+                      Restaurante (opcional)
+                    </label>
+                    <input
+                      id="contactRestaurant"
+                      type="text"
+                      className="form-input"
+                      placeholder="Café Central"
+                      value={restaurantName}
+                      onChange={(e) => setRestaurantName(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="contactMessage">
+                      Mensaje
+                    </label>
+                    <textarea
+                      id="contactMessage"
+                      className="form-textarea"
+                      placeholder="Cuéntanos qué necesitas..."
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <Button type="submit" variant="primary" block>
+                    Preparar correo
+                  </Button>
+
+                  <p className="form-hint" role="status" aria-live="polite">
+                    {status ||
+                      "Este formulario abre tu cliente de correo; no guarda datos en el sitio."}
+                  </p>
+                </div>
+              </form>
+            </div>
+
+            <div className="contact-aside">
+              <div className="contact-method">
+                <div className="contact-method__icon" aria-hidden="true">
+                  <Icon name="mail" size={20} />
+                </div>
+                <div>
+                  <h3 className="contact-method__title">Correo</h3>
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="contact-method__link">
+                    {CONTACT_EMAIL}
+                  </a>
+                </div>
+              </div>
+
+              <div
+                className="contact-carousel"
+                aria-roledescription="carrusel"
+                aria-label="Imágenes de restaurantes"
+              >
+                <div className="contact-carousel__media">
+                  {CONTACT_SLIDES.map((slide, index) => (
+                    <img
+                      key={slide.src}
+                      src={slide.src}
+                      alt={slide.alt}
+                      width={1200}
+                      height={800}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                      className={index === activeSlide ? "is-active" : ""}
+                      data-source="stand-in"
+                      data-subject="restaurant operation"
+                    />
+                  ))}
+                </div>
+
+                <div className="contact-carousel__controls">
+                  <button
+                    type="button"
+                    onClick={() => moveSlide(-1)}
+                    aria-label="Imagen anterior"
+                  >
+                    <Icon name="arrow-left" size={18} />
+                  </button>
+
+                  <div className="contact-carousel__dots">
+                    {CONTACT_SLIDES.map((slide, index) => (
+                      <button
+                        key={slide.src}
+                        type="button"
+                        className={`contact-carousel__dot ${
+                          index === activeSlide
+                            ? "contact-carousel__dot--active"
+                            : ""
+                        }`}
+                        onClick={() => setActiveSlide(index)}
+                        aria-label={`Ver imagen ${index + 1}`}
+                        aria-pressed={index === activeSlide}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => moveSlide(1)}
+                    aria-label="Imagen siguiente"
+                  >
+                    <Icon name="arrow-right" size={18} />
+                  </button>
+                </div>
+
+                <div className="contact-carousel__cta">
+                  <p>
+                    ¿Quieres verlo con la operación de tu restaurante? Te
+                    mostramos el flujo completo.
+                  </p>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      document
+                        .getElementById("contacto-form")
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                    }
+                  >
+                    Escríbenos
+                  </Button>
+                </div>
+              </div>
+
+              <div className="card contact-map">
+                <div className="contact-map__header">
+                  <h3 className="contact-map__title">Instituto Tecnológico de Puebla</h3>
+                  <p className="text-sm text-muted">Sede del proyecto</p>
                 </div>
                 <iframe
                   className="map-embed"
@@ -66,81 +265,20 @@ export default function ContactoPage() {
                   referrerPolicy="no-referrer-when-downgrade"
                   title="Ubicación del ITP en Google Maps"
                 />
-                <div style={{ padding: "1rem 1.5rem 1.25rem" }}>
-                  <p className="text-sm text-muted" style={{ lineHeight: "1.55", marginBottom: "0.75rem" }}>
-                    Agradecemos al <strong>ITP</strong> y a <strong>Negocios Electrónicos I</strong> por el espacio y la mentoría para crear Servitotal.
-                  </p>
-                  <a href="https://maps.app.goo.gl/4L9Ptu3j7zqTrnVTA" target="_blank" rel="noopener noreferrer">
-                    <Button variant="outline" block size="sm">Abrir en Google Maps</Button>
-                  </a>
-                </div>
+                <a
+                  href="https://maps.app.goo.gl/4L9Ptu3j7zqTrnVTA"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="contact-map__link"
+                >
+                  Abrir en Google Maps
+                  <Icon name="external" size={15} />
+                </a>
               </div>
-
-              <div className="card" style={{ display: "flex", alignItems: "center", gap: "1rem", padding: "1.25rem" }}>
-                <div style={{ fontSize: "1.5rem", width: "44px", height: "44px", background: "var(--color-primary-light)", borderRadius: "var(--radius-sm)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  ✉️
-                </div>
-                <div>
-                  <h4 style={{ fontWeight: 600, color: "var(--color-secondary)" }}>Correo</h4>
-                  <a href="mailto:servi.tootal@gmail.com" style={{ color: "var(--color-primary)", fontWeight: 600, fontSize: "0.9375rem" }}>
-                    servi.tootal@gmail.com
-                  </a>
-                </div>
-              </div>
-            </div>
-
-            <div className="card card--elevated" style={{ padding: "2rem" }}>
-              <h3 style={{ fontWeight: 600, marginBottom: "1.25rem", color: "var(--color-secondary)" }}>Envíanos un mensaje</h3>
-              <form onSubmit={handleSubmit}>
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="contactName">Nombre</label>
-                    <input id="contactName" type="text" className="form-input" placeholder="Ana Martínez" value={name} onChange={(e) => setName(e.target.value)} required disabled={sending} />
-                  </div>
-                  <div className="form-row form-row--2">
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="contactEmail">Correo</label>
-                      <input id="contactEmail" type="email" className="form-input" placeholder="ana@restaurante.com" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={sending} />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label" htmlFor="contactPhone">Teléfono</label>
-                      <input id="contactPhone" type="tel" className="form-input" placeholder="5512345678" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={sending} />
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="contactRestaurant">Restaurante (opcional)</label>
-                    <input id="contactRestaurant" type="text" className="form-input" placeholder="Café Central" value={restaurantName} onChange={(e) => setRestaurantName(e.target.value)} disabled={sending} />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="contactMessage">Mensaje</label>
-                    <textarea id="contactMessage" className="form-textarea" placeholder="Tu mensaje..." value={message} onChange={(e) => setMessage(e.target.value)} required disabled={sending} />
-                  </div>
-                  <Button type="submit" variant="primary" block disabled={sending} style={{ backgroundColor: "#e85d04", borderColor: "#e85d04" }}>
-                    {sending ? "Enviando..." : "Enviar mensaje"}
-                  </Button>
-                </div>
-              </form>
             </div>
           </div>
         </div>
       </section>
-
-      <Modal
-        open={showModal}
-        onClose={() => setShowModal(false)}
-        title="Mensaje enviado"
-        footer={
-          <Button variant="primary" onClick={() => setShowModal(false)} style={{ backgroundColor: "#e85d04", borderColor: "#e85d04" }}>
-            Entendido
-          </Button>
-        }
-      >
-        <div style={{ textAlign: "center", padding: "1rem 0" }}>
-          <div style={{ fontSize: "3rem", marginBottom: "0.5rem" }}>🎉</div>
-          <p style={{ fontWeight: 600, marginBottom: "0.5rem" }}>¡Gracias por escribirnos!</p>
-          <p className="text-sm text-muted">Te responderemos pronto a tu correo.</p>
-        </div>
-      </Modal>
     </PublicLayout>
   );
 }

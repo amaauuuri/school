@@ -3,14 +3,20 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { formatCurrency, useServitotalStore } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
 import type { GlobalOrder, PaymentMethod } from "@/lib/types";
 
-const PAYMENT_OPTIONS: { id: PaymentMethod; label: string; icon: string }[] = [
-  { id: "efectivo", label: "Efectivo", icon: "💵" },
-  { id: "tarjeta", label: "Tarjeta", icon: "💳" },
-  { id: "transferencia", label: "Transferencia", icon: "📱" },
+const PAYMENT_OPTIONS: {
+  id: PaymentMethod;
+  label: string;
+  icon: IconName;
+}[] = [
+  { id: "efectivo", label: "Efectivo", icon: "cash" },
+  { id: "tarjeta", label: "Tarjeta", icon: "card" },
+  { id: "transferencia", label: "Transferencia", icon: "transfer" },
 ];
 
 const TIP_PERCENTAGES = [0, 10, 15, 20];
@@ -75,11 +81,11 @@ export function CashRegisterView() {
 
   if (pendingOrders.length === 0) {
     return (
-      <div className="empty-state">
-        <div className="empty-state__icon">💳</div>
-        <h3 className="empty-state__title">No hay cuentas pendientes</h3>
-        <p>Las mesas con órdenes activas aparecerán aquí para cobrar y cerrar.</p>
-      </div>
+      <EmptyState
+        icon={<Icon name="card" size={28} />}
+        title="No hay cuentas pendientes"
+        description="Las mesas con órdenes activas aparecerán aquí para cobrar y cerrar."
+      />
     );
   }
 
@@ -95,9 +101,16 @@ export function CashRegisterView() {
             marginBottom: "1.5rem",
           }}
         >
-          <h2 style={{ fontWeight: 600 }}>
-            Cuenta · Mesa {selectedOrder?.mesaNumero ?? "—"}
-          </h2>
+          <div>
+            <h2 style={{ fontWeight: 600 }}>
+              Cuenta · Mesa {selectedOrder?.mesaNumero ?? "—"}
+            </h2>
+            {selectedOrder?.poolStaffName && (
+              <span className="text-sm text-muted">
+                Atendida por {selectedOrder.poolStaffName}
+              </span>
+            )}
+          </div>
           {pendingOrders.length > 1 && (
             <select
               className="form-select"
@@ -173,7 +186,7 @@ export function CashRegisterView() {
                   fontWeight: 600,
                   borderRadius: "var(--radius-sm, 6px)",
                   border: "1px solid var(--color-border, #cbd5e1)",
-                  background: tipPercentage === pct ? "#e85d04" : "transparent",
+                  background: tipPercentage === pct ? "var(--color-primary)" : "transparent",
                   color: tipPercentage === pct ? "white" : "inherit",
                   cursor: "pointer",
                 }}
@@ -201,7 +214,9 @@ export function CashRegisterView() {
               onClick={() => setPaymentMethod(opt.id)}
               disabled={closing}
             >
-              <div className="payment-method__icon">{opt.icon}</div>
+              <div className="payment-method__icon">
+                <Icon name={opt.icon} size={24} />
+              </div>
               <div className="payment-method__label">{opt.label}</div>
             </button>
           ))}
@@ -214,7 +229,16 @@ export function CashRegisterView() {
           onClick={handleCloseTable}
           disabled={closing || !selectedOrder}
         >
-          {closedMsg ? "✓ Mesa cerrada" : closing ? "Procesando..." : "Cerrar mesa y cobrar"}
+          {closedMsg ? (
+            <span className="inline-status">
+              <Icon name="check" size={16} />
+              Mesa cerrada
+            </span>
+          ) : closing ? (
+            "Procesando..."
+          ) : (
+            "Cerrar mesa y cobrar"
+          )}
         </Button>
       </div>
     </div>
