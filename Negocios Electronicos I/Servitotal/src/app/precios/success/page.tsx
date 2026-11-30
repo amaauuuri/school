@@ -3,8 +3,9 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
-import { doc, updateDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { initRestaurantIfNeeded } from "@/lib/firestoreService";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -19,6 +20,7 @@ function SuccessPageContent() {
     "loading"
   );
   const [errorMsg, setErrorMsg] = useState("");
+  const [retryKey, setRetryKey] = useState(0);
 
   const plan = getPlanByKey(searchParams.get("plan") || searchParams.get("planId"));
   const sessionId = searchParams.get("session_id");
@@ -32,27 +34,55 @@ function SuccessPageContent() {
       return;
     }
 
+    if (!profile) {
+      setStatus("error");
+      setErrorMsg("No pudimos cargar tu perfil. Reintenta en unos segundos.");
+      return;
+    }
+
     if (!sessionId) {
       setStatus("error");
       setErrorMsg("No encontramos la sesión de pago.");
       return;
     }
 
+    let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
     async function activateSubscription() {
       setStatus("activating");
+      setErrorMsg("");
+
       try {
-        const restaurantRef = doc(db, "restaurants", user!.uid);
-        await updateDoc(restaurantRef, {
-          status: "SUBSCRIBED",
-          planId: plan.key,
-          updatedAt: new Date().toISOString(),
+        // Garantiza que el documento del restaurante exista antes de actualizarlo.
+        // Es idempotente y seguro si FirestoreProvider también intenta crearlo.
+        await initRestaurantIfNeeded(user!.uid, {
+          name: profile!.name,
+          email: profile!.email || user!.email || "",
+          restaurantName: profile!.restaurantName || "Mi Restaurante",
+          phone: profile!.phone,
         });
 
+        const restaurantRef = doc(db, "restaurants", user!.uid);
+        await setDoc(
+          restaurantRef,
+          {
+            status: "SUBSCRIBED",
+            planId: plan.key,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+
         const userRef = doc(db, "users", user!.uid);
-        await updateDoc(userRef, {
-          subscriptionStatus: "SUBSCRIBED",
-          planId: plan.key,
-        });
+        await setDoc(
+          userRef,
+          {
+            subscriptionStatus: "SUBSCRIBED",
+            planId: plan.key,
+          },
+          { merge: true }
+        );
 
         try {
           await fetch("/api/send-welcome", {
@@ -60,27 +90,47 @@ function SuccessPageContent() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               email: user!.email,
-              name: profile?.name || "Administrador",
+              name: profile!.name || "Administrador",
               planName: plan.name,
             }),
           });
         } catch (mailErr) {
+          // El correo es best-effort; no debe impedir la activación.
           console.error("No se pudo enviar el correo de bienvenida:", mailErr);
         }
 
+        if (cancelled) return;
         setStatus("success");
-        setTimeout(() => {
+
+        redirectTimer = setTimeout(() => {
           router.push("/dashboard/mesas");
         }, 3000);
-      } catch (err: any) {
+      } catch (err) {
         console.error("Activation Error:", err);
+        if (cancelled) return;
         setStatus("error");
-        setErrorMsg(err.message || "No se pudo activar la cuenta.");
+        setErrorMsg(
+          "No pudimos guardar tu suscripción. Reintenta la activación; no necesitas pagar de nuevo."
+        );
       }
     }
 
     activateSubscription();
-  }, [user, profile, authLoading, sessionId, plan.key, plan.name, router]);
+
+    return () => {
+      cancelled = true;
+      if (redirectTimer) clearTimeout(redirectTimer);
+    };
+  }, [
+    user,
+    profile,
+    authLoading,
+    sessionId,
+    plan.key,
+    plan.name,
+    router,
+    retryKey,
+  ]);
 
   return (
     <div className="success-page">
@@ -134,9 +184,28 @@ function SuccessPageContent() {
             </div>
             <h1 className="success-card__title">No pudimos activar la cuenta</h1>
             <p className="text-muted">{errorMsg}</p>
-            <Button variant="primary" block size="lg" onClick={() => router.push("/servicios")}>
-              Volver a planes
-            </Button>
+            <p className="text-sm text-muted">
+              No necesitas pagar de nuevo. Reintenta la activación con la misma
+              sesión de pago.
+            </p>
+            <div className="success-card__actions">
+              <Button
+                variant="primary"
+                block
+                size="lg"
+                onClick={() => setRetryKey((key) => key + 1)}
+              >
+                Reintentar activación
+              </Button>
+              <Button
+                variant="outline"
+                block
+                size="sm"
+                onClick={() => router.push("/servicios")}
+              >
+                Volver a planes
+              </Button>
+            </div>
           </>
         )}
       </div>

@@ -21,12 +21,15 @@ export async function POST(req: Request) {
     }
 
     const resend = new Resend(apiKey);
+    const from =
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      "Servitotal <onboarding@resend.dev>";
 
     console.log(`📩 [API send-monthly-report] Intentando enviar correo a: ${email}`);
 
     // 🟢 Ejecución de envío con respuesta destructurada { data, error }
     const { data, error } = await resend.emails.send({
-      from: "Servitotal <soporte@servitotal.expando.mx>",
+      from,
       to: [email],
       subject: `📊 Resumen Financiero Mensual (${monthName}) - ${restaurantName}`,
       html: `

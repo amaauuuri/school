@@ -17,8 +17,14 @@ function getStripe(): Stripe | null {
 
 function getAppUrl(req: Request) {
   const configured = (process.env.APP_URL || "").trim();
-  const origin = req.headers.get("origin") || "";
-  return (configured || origin || "http://localhost:3000").replace(/\/+$/, "");
+  const origin = (req.headers.get("origin") || "").trim();
+  const isDev = process.env.NODE_ENV !== "production";
+
+  // En desarrollo el navegador puede estar en 3000, 3001, etc.
+  // Usar su origen evita redirigir a un puerto/origen distinto y perder la sesión.
+  const base = isDev && origin ? origin : configured || origin;
+
+  return (base || "http://localhost:3000").replace(/\/+$/, "");
 }
 
 function requestId() {

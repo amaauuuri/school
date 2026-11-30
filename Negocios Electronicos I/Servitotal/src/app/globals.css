@@ -3003,6 +3003,13 @@ textarea {
   color: var(--color-danger);
 }
 
+.success-card__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
 .loading-state {
   display: flex;
   align-items: center;

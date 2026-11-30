@@ -21,6 +21,7 @@ import {
   Unsubscribe,
   Timestamp,
   writeBatch,
+  runTransaction,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { INITIAL_MENU, INITIAL_CONFIG } from "./mock-data";
@@ -61,9 +62,13 @@ export async function initRestaurantIfNeeded(
   profile: { name: string; email: string; restaurantName: string; phone?: string }
 ): Promise<void> {
   const restaurantRef = doc(db, "restaurants", uid);
-  const snap = await getDoc(restaurantRef);
 
-  if (!snap.exists()) {
+  // Transacción para evitar que dos inicializaciones concurrentes
+  // (FirestoreProvider + página de éxito) se pisen entre sí.
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(restaurantRef);
+    if (snap.exists()) return;
+
     const restaurantDoc: Omit<RestaurantDoc, "id"> = {
       name: profile.restaurantName,
       address: "",
@@ -74,8 +79,9 @@ export async function initRestaurantIfNeeded(
       duenoUid: uid,
       createdAt: new Date().toISOString(),
     };
-    await setDoc(restaurantRef, restaurantDoc);
-  }
+
+    transaction.set(restaurantRef, restaurantDoc);
+  });
 }
 
 export async function updateRestaurantConfig(

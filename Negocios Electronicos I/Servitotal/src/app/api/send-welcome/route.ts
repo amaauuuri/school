@@ -20,10 +20,16 @@ export async function POST(req: Request) {
     }
 
     const resend = new Resend(apiKey);
+    const from =
+      process.env.RESEND_FROM_EMAIL?.trim() ||
+      "Servitotal <onboarding@resend.dev>";
+    const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(
+      /\/+$/,
+      ""
+    );
 
-    const data = await resend.emails.send({
-// 🟢 AHORA (Tu dominio real verificado):
-    from: "Servitotal <soporte@servitotal.expando.mx>",
+    const { data, error } = await resend.emails.send({
+      from,
       to: [email],
       subject: "¡Bienvenido a Servitotal! Confirmación de Suscripción 🎉",
       html: `
@@ -33,12 +39,20 @@ export async function POST(req: Request) {
           <p>Tu plan <strong>${planName || "PRO"}</strong> ya se encuentra totalmente activo.</p>
           <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
           <p>Ya puedes acceder a tu consola de administración para configurar el menú de tu restaurante y dar de alta a tu equipo de meseros.</p>
-          <a href="https://servitotal.expando.mx/login" style="background-color: #e85d04; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 10px;">Ir a mi cuenta</a>
+          <a href="${appUrl}/login" style="background-color: #e85d04; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 10px;">Ir a mi cuenta</a>
         </div>
       `,
     });
 
-    return NextResponse.json(data);
+    if (error) {
+      console.error("[API send-welcome] Error retornado por Resend:", error);
+      return NextResponse.json(
+        { error: error.message || "Resend rechazó el correo de bienvenida." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, data });
   } catch (err: any) {
     console.error("Error en API send-welcome:", err);
     return NextResponse.json(
