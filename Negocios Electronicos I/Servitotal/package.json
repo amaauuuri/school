@@ -11,7 +11,7 @@
   "dependencies": {
     "@stripe/stripe-js": "^9.12.0",
     "firebase": "^12.16.0",
-    "next": "^15.1.0",
+    "next": "^15.5.28",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -22,7 +22,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "postcss": "^8.5.19",
+    "postcss": "^8.5.23",
     "typescript": "^5.7.0"
   }
 }
