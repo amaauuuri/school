@@ -2,30 +2,99 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getPlanByKey } from "@/lib/plans";
 
-function getStripe() {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) {
-    throw new Error("Falta STRIPE_SECRET_KEY en las variables de entorno.");
-  }
-  return new Stripe(key, { apiVersion: "2022-11-15" as any });
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SUPPORT_EMAIL = "servi.tootal@gmail.com";
+
+function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!key) return null;
+
+  // No fijar una apiVersion antigua: el SDK usa la versión con la que fue construido.
+  return new Stripe(key);
+}
+
+function getAppUrl(req: Request) {
+  const configured = (process.env.APP_URL || "").trim();
+  const origin = req.headers.get("origin") || "";
+  return (configured || origin || "http://localhost:3000").replace(/\/+$/, "");
+}
+
+function requestId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function fail(status: number, code: string, message: string, id: string) {
+  return NextResponse.json(
+    { ok: false, code, message, requestId: id },
+    { status }
+  );
+}
+
+export async function GET() {
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+
+  return NextResponse.json({
+    ok: true,
+    configured: Boolean(key),
+    mode: key?.startsWith("sk_live_")
+      ? "live"
+      : key?.startsWith("sk_test_")
+      ? "test"
+      : key
+      ? "unknown"
+      : null,
+    publishableConfigured: Boolean(
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+    ),
+    appUrl: process.env.APP_URL?.trim() || null,
+  });
 }
 
 export async function POST(req: Request) {
+  const id = requestId();
+  const stripe = getStripe();
+
+  if (!stripe) {
+    console.error(
+      `[checkout][${id}] STRIPE_SECRET_KEY no está presente en process.env`
+    );
+    return fail(
+      503,
+      "STRIPE_NOT_CONFIGURED",
+      `El pago con tarjeta no está disponible en este momento. Intenta más tarde o escribe a ${SUPPORT_EMAIL}.`,
+      id
+    );
+  }
+
+  let body: any;
   try {
-    const stripe = getStripe();
-    const { planId, userId, userEmail } = await req.json();
+    body = await req.json();
+  } catch {
+    return fail(400, "INVALID_JSON", "No pudimos leer la solicitud de pago.", id);
+  }
 
-    if (!planId || !userId) {
-      return NextResponse.json(
-        { error: "Faltan parámetros requeridos (planId, userId)" },
-        { status: 400 }
-      );
-    }
+  const planId = String(body?.planId ?? "").trim();
+  const userId = String(body?.userId ?? "").trim();
+  const userEmail =
+    typeof body?.userEmail === "string" ? body.userEmail.trim() : "";
 
-    const plan = getPlanByKey(planId);
-    const origin = req.headers.get("origin") || "http://localhost:3000";
+  if (!planId || !userId) {
+    return fail(
+      400,
+      "MISSING_FIELDS",
+      "Falta información para iniciar el pago.",
+      id
+    );
+  }
 
+  const plan = getPlanByKey(planId);
+  const appUrl = getAppUrl(req);
+
+  try {
     const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
       payment_method_types: ["card"],
       line_items: [
         {
@@ -33,32 +102,82 @@ export async function POST(req: Request) {
             currency: "mxn",
             product_data: {
               name: `Servitotal ${plan.name}`,
-              description: `Suscripción mensual al plan ${plan.name} de Servitotal`,
+              description: `Suscripción mensual al plan ${plan.name}`,
             },
             unit_amount: plan.amountCents,
-            recurring: {
-              interval: "month",
-            },
+            recurring: { interval: "month" },
           },
           quantity: 1,
         },
       ],
-      mode: "subscription",
-      success_url: `${origin}/precios/success?session_id={CHECKOUT_SESSION_ID}&plan=${plan.key}`,
-      cancel_url: `${origin}/servicios`,
+      success_url: `${appUrl}/precios/success?session_id={CHECKOUT_SESSION_ID}&plan=${plan.key}`,
+      cancel_url: `${appUrl}/servicios`,
       customer_email: userEmail || undefined,
       metadata: {
         userId,
         planId: plan.key,
       },
+      subscription_data: {
+        metadata: {
+          userId,
+          planId: plan.key,
+        },
+      },
     });
 
-    return NextResponse.json({ url: session.url });
+    if (!session.url) {
+      console.error(`[checkout][${id}] Stripe no devolvió session.url`, {
+        sessionId: session.id,
+      });
+      return fail(
+        502,
+        "STRIPE_NO_URL",
+        "No pudimos abrir la pasarela de pago. Intenta de nuevo.",
+        id
+      );
+    }
+
+    console.log(`[checkout][${id}] Checkout creado`, {
+      sessionId: session.id,
+      plan: plan.key,
+      mode: session.livemode ? "live" : "test",
+    });
+
+    return NextResponse.json({
+      ok: true,
+      url: session.url,
+      sessionId: session.id,
+      requestId: id,
+    });
   } catch (err: any) {
-    console.error("Stripe Session Error:", err);
-    return NextResponse.json(
-      { error: err.message || "Error al crear la sesión de pago en Stripe" },
-      { status: 500 }
+    console.error(`[checkout][${id}] Stripe error`, {
+      type: err?.type,
+      message: err?.message,
+    });
+
+    if (err?.type === "StripeAuthenticationError") {
+      return fail(
+        503,
+        "STRIPE_AUTH_ERROR",
+        `La configuración de pagos no es válida. Contacta a ${SUPPORT_EMAIL}.`,
+        id
+      );
+    }
+
+    if (err?.type === "StripeInvalidRequestError") {
+      return fail(
+        400,
+        "STRIPE_REQUEST_ERROR",
+        "No pudimos iniciar el pago con los datos proporcionados.",
+        id
+      );
+    }
+
+    return fail(
+      502,
+      "STRIPE_ERROR",
+      "No pudimos conectar con la pasarela de pago. Intenta de nuevo.",
+      id
     );
   }
 }

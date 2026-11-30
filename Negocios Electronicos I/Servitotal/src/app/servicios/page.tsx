@@ -14,8 +14,11 @@ export default function ServiciosPage() {
   const { user } = useAuth();
   const router = useRouter();
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   async function handleSelectPlan(planId: string) {
+    setCheckoutError(null);
+
     if (!user) {
       router.push(`/registro?plan=${planId}`);
       return;
@@ -27,22 +30,31 @@ export default function ServiciosPage() {
     }
 
     setLoadingPlan(planId);
+
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId, userId: user.uid, userEmail: user.email }),
       });
-      const data = await res.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        alert(data.error || "No se pudo iniciar el pago.");
-        setLoadingPlan(null);
+
+      const data = await res.json().catch(() => null);
+
+      if (res.ok && data?.ok && data.url) {
+        window.location.assign(data.url);
+        return;
       }
+
+      setCheckoutError(
+        data?.message ||
+          "No pudimos iniciar el pago. Intenta de nuevo o escríbenos a servi.tootal@gmail.com."
+      );
     } catch (err) {
-      console.error(err);
-      alert("Error de conexión al intentar pagar.");
+      console.error("Checkout error:", err);
+      setCheckoutError(
+        "No pudimos conectar con la pasarela de pago. Revisa tu conexión e inténtalo de nuevo."
+      );
+    } finally {
       setLoadingPlan(null);
     }
   }
@@ -159,6 +171,17 @@ export default function ServiciosPage() {
               </figure>
             ))}
           </div>
+
+          {checkoutError && (
+            <div
+              className="inline-alert inline-alert--error"
+              role="alert"
+              style={{ marginBottom: "1rem" }}
+            >
+              <Icon name="alert" size={18} />
+              <p style={{ margin: 0 }}>{checkoutError}</p>
+            </div>
+          )}
 
           <div className="pricing-grid">
             {PLANS.map((plan) => (
