@@ -85,11 +85,14 @@ function SuccessPageContent() {
         );
 
         try {
+          const token = await user!.getIdToken();
           await fetch("/api/send-welcome", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
             body: JSON.stringify({
-              email: user!.email,
               name: profile!.name || "Administrador",
               planName: plan.name,
             }),

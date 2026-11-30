@@ -303,7 +303,8 @@ export function subscribeTodaySales(
 export async function importMenuItemsBatch(
   restaurantId: string,
   items: Omit<MenuItem, "id">[]
-): Promise<void> {
+): Promise<Array<{ id: string; item: Omit<MenuItem, "id"> }>> {
+  const created: Array<{ id: string; item: Omit<MenuItem, "id"> }> = [];
   const chunkSize = 500;
   for (let i = 0; i < items.length; i += chunkSize) {
     const chunk = items.slice(i, i + chunkSize);
@@ -312,7 +313,9 @@ export async function importMenuItemsBatch(
       const id = generateId();
       const ref = doc(db, "restaurants", restaurantId, "menu", id);
       batch.set(ref, item);
+      created.push({ id, item });
     });
     await batch.commit();
   }
+  return created;
 }

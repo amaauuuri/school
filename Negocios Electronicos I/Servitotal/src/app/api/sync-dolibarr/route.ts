@@ -4,6 +4,7 @@ import type {
   DolibarrSyncStatus,
   DolibarrSyncSteps,
 } from "@/lib/types";
+import { verifyFirebaseIdToken } from "@/lib/verifyFirebaseToken";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1439,6 +1440,20 @@ export async function POST(req: Request) {
   const baseCtx: LogCtx = { requestId, attempt: 0 };
 
   logInfo(baseCtx, "Petición recibida en /api/sync-dolibarr");
+
+  const authedUser = await verifyFirebaseIdToken(req);
+  if (!authedUser) {
+    logError(baseCtx, "Petición rechazada: falta un Firebase ID Token válido");
+    return NextResponse.json(
+      {
+        ok: false,
+        requestId,
+        status: "failed",
+        error: "Sesión no válida. Inicia sesión de nuevo para sincronizar.",
+      },
+      { status: 401 }
+    );
+  }
 
   let rawBody: string;
   try {

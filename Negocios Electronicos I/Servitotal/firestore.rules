@@ -27,8 +27,27 @@ service cloud.firestore {
 
     // ─── Perfiles de Usuario ─────────────────────────────────────────────────
     match /users/{userId} {
-      allow read, write: if isAuthed() && request.auth.uid == userId;
-      allow read: if isAuthed();
+      // El dueño lee/edita su perfil y los perfiles de su equipo.
+      // El staff solo lee/edita su propio perfil.
+      allow read: if isAuthed() && (
+        request.auth.uid == userId ||
+        resource.data.restaurantId == request.auth.uid
+      );
+
+      allow create: if isAuthed() && (
+        request.auth.uid == userId ||
+        request.resource.data.restaurantId == request.auth.uid
+      );
+
+      allow update: if isAuthed() && (
+        request.auth.uid == userId ||
+        resource.data.restaurantId == request.auth.uid
+      );
+
+      allow delete: if isAuthed() && (
+        request.auth.uid == userId ||
+        resource.data.restaurantId == request.auth.uid
+      );
     }
 
     // ─── 1. RESTAURANTES e INVENTARIO ───────────────────────────────────────
@@ -48,23 +67,34 @@ service cloud.firestore {
 
     // ─── 2. OPERACIÓN EN TIEMPO REAL (Mesas y Comandas) ──────────────────────
     // 'orders_global/{orderId}': Comandas globales (restaurantId, mesaNumero, status, items, totalAmount, createdAt, poolStaff)
-    // Permite lectura y creación pública si contiene un 'restaurantId' válido (para apps externas en el futuro).
-    // Actualización y borrado restringidos a personal autenticado del restaurante.
+    // Lectura, creación, actualización y borrado restringidos al dueño y staff
+    // del restaurante al que pertenece la comanda.
     match /orders_global/{orderId} {
-      allow read: if (resource != null && resource.data.restaurantId != null) ||
-                     (request.resource != null && request.resource.data.restaurantId != null) ||
-                     isAuthed();
+      // Solo el dueño y el personal del restaurante pueden leer o modificar
+      // sus propias comandas. Ya no hay lectura pública de pedidos.
+      allow read: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId);
 
-      allow create: if request.resource.data.restaurantId != null;
+      allow create: if isAuthed() &&
+        belongsToRestaurant(request.resource.data.restaurantId);
 
-      allow update, delete: if isAuthed();
+      allow update: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId) &&
+        request.resource.data.restaurantId == resource.data.restaurantId;
+
+      allow delete: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId);
     }
 
     // ─── 3. MÉTRICAS E HISTORIAL (Admin Panel) ──────────────────────────────
     // 'sales_history/{saleId}': Registro histórico inmutable de comandas con status 'pagado'.
     match /sales_history/{saleId} {
-      allow read: if isAuthed();
-      allow create: if isAuthed();
+      allow read: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId);
+
+      allow create: if isAuthed() &&
+        belongsToRestaurant(request.resource.data.restaurantId);
+
       allow update, delete: if false; // Inmutable para preservar la integridad de los reportes
     }
   }

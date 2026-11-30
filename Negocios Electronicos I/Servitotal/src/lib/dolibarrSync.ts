@@ -1,3 +1,4 @@
+import { auth } from "./firebase";
 import type {
   DolibarrSyncStatus,
   DolibarrSyncSteps,
@@ -99,9 +100,21 @@ export async function syncSaleToDolibarr(
   try {
     console.log("[dolibarr-sync] Enviando venta al Route Handler:", payload.orderId);
 
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) {
+      return {
+        ok: false,
+        status: "failed",
+        error: "Sesión no válida para sincronizar con Dolibarr.",
+      };
+    }
+
     const res = await fetch("/api/sync-dolibarr", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify(payload),
       keepalive: true,
       signal: AbortSignal.timeout(45000),

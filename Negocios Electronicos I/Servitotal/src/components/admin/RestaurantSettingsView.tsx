@@ -15,7 +15,7 @@ interface StaffMember extends UserProfile {}
 
 export function RestaurantSettingsView() {
   const { restaurantConfig, updateRestaurantConfig, loadingData } = useFirestore();
-  const { profile, createStaffAccount } = useAuth();
+  const { profile, createStaffAccount, user } = useAuth();
 
   const planId = (restaurantConfig as any)?.planId;
   const currentPlan = getPlanByKey(planId);
@@ -97,12 +97,18 @@ export function RestaurantSettingsView() {
         .slice(0, 3);
   
       const monthName = now.toLocaleString("es-MX", { month: "long", year: "numeric" });
+      const token = await user?.getIdToken();
+      if (!token) {
+        throw new Error("Sesión no válida.");
+      }
   
       const res = await fetch("/api/send-monthly-report", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          email: form.email || profile?.email,
           restaurantName: form.name || "Tu Restaurante",
           monthName: monthName.charAt(0).toUpperCase() + monthName.slice(1),
           totalSales,
@@ -159,6 +165,7 @@ export function RestaurantSettingsView() {
       const q = query(
         collection(db, "users"),
         where("role", "==", "STAFF"),
+        where("restaurantId", "==", profile.uid),
         where("restaurantName", "==", profile.restaurantName)
       );
       const snap = await getDocs(q);

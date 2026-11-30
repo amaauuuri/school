@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { Icon } from "@/components/ui/Icon";
 import { formatCurrency } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
-import { useAuth } from "@/lib/AuthContext";
+import { syncMenuProduct } from "@/lib/menuDolibarrSync";
 import type { MenuItem } from "@/lib/types";
 
 const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Postres"];
@@ -80,7 +80,6 @@ export function MenuManagementView() {
     loadingData,
     restaurantId,
   } = useFirestore();
-  const { user } = useAuth();
 
   // Create / Edit states
   const [modalOpen, setModalOpen] = useState(false);
@@ -138,6 +137,13 @@ export function MenuManagementView() {
     setDeleteModalOpen(true);
   }
 
+  function showSyncStatus(message: string, duration = 6000) {
+    setMenuSyncStatus(message);
+    if (duration > 0) {
+      window.setTimeout(() => setMenuSyncStatus(""), duration);
+    }
+  }
+
   async function handleSave() {
     const price = parseFloat(form.price);
     if (!form.name || isNaN(price)) return;
@@ -154,12 +160,55 @@ export function MenuManagementView() {
           ? parsedDolibarrId
           : 0,
       };
+
+      let itemId = editingId;
       if (editingId) {
         await updateMenuItem(editingId, payload);
       } else {
-        await addMenuItem(payload);
+        itemId = await addMenuItem(payload);
+        if (!itemId) {
+          throw new Error("No hay un restaurante activo para guardar el platillo.");
+        }
       }
+
       setModalOpen(false);
+
+      if (!itemId || !restaurantId) {
+        showSyncStatus("Platillo guardado. No hay restaurante para enviarlo al ERP.");
+        return;
+      }
+
+      const savedItem: MenuItem = { id: itemId, ...payload };
+      const result = await syncMenuProduct({
+        restaurantId,
+        restaurantName: restaurantConfig?.name,
+        item: savedItem,
+        action: "upsert",
+      });
+
+      if (!result.ok) {
+        showSyncStatus(
+          `Platillo guardado. No se pudo enviar al ERP: ${
+            result.error || "error desconocido"
+          }`,
+          9000
+        );
+        return;
+      }
+
+      if (result.productId && result.productId !== savedItem.dolibarrProductId) {
+        await updateMenuItem(itemId, { dolibarrProductId: result.productId });
+      }
+
+      showSyncStatus("Platillo guardado y sincronizado con el ERP.");
+    } catch (err) {
+      console.error("Menu save error:", err);
+      showSyncStatus(
+        err instanceof Error
+          ? `No se pudo guardar el platillo: ${err.message}`
+          : "No se pudo guardar el platillo.",
+        9000
+      );
     } finally {
       setSaving(false);
     }
@@ -169,58 +218,132 @@ export function MenuManagementView() {
     if (!deletingItem) return;
     setSaving(true);
     try {
+      if (restaurantId) {
+        const result = await syncMenuProduct({
+          restaurantId,
+          restaurantName: restaurantConfig?.name,
+          item: deletingItem,
+          action: "delete",
+        });
+
+        if (!result.ok) {
+          showSyncStatus(
+            `No se eliminó el platillo porque no se pudo actualizar el ERP: ${
+              result.error || "error desconocido"
+            }`,
+            9000
+          );
+          return;
+        }
+      }
+
       await deleteMenuItem(deletingItem.id);
       setDeleteModalOpen(false);
       setDeletingItem(null);
+      showSyncStatus("Platillo eliminado y actualizado en el ERP.");
+    } catch (err) {
+      console.error("Menu delete error:", err);
+      showSyncStatus(
+        err instanceof Error
+          ? `No se pudo eliminar el platillo: ${err.message}`
+          : "No se pudo eliminar el platillo.",
+        9000
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function toggleAvailability(item: MenuItem) {
-    await updateMenuItem(item.id, { available: !item.available });
+    const nextAvailable = !item.available;
+    try {
+      await updateMenuItem(item.id, { available: nextAvailable });
+
+      if (!restaurantId) return;
+
+      const result = await syncMenuProduct({
+        restaurantId,
+        restaurantName: restaurantConfig?.name,
+        item: { ...item, available: nextAvailable },
+        action: "upsert",
+      });
+
+      if (!result.ok) {
+        showSyncStatus(
+          `Disponibilidad guardada; no se pudo actualizar el ERP: ${
+            result.error || "error desconocido"
+          }`,
+          9000
+        );
+        return;
+      }
+
+      if (result.productId && result.productId !== item.dolibarrProductId) {
+        await updateMenuItem(item.id, { dolibarrProductId: result.productId });
+      }
+    } catch (err) {
+      console.error("Menu availability sync error:", err);
+      showSyncStatus(
+        "No se pudo actualizar la disponibilidad del platillo.",
+        9000
+      );
+    }
   }
 
-  async function handleSyncFromDolibarr() {
-    if (!user || !restaurantId) {
-      setMenuSyncStatus("No hay una sesión o restaurante disponible.");
+  async function handleSyncMenuToDolibarr() {
+    if (!restaurantId) {
+      showSyncStatus("No hay un restaurante activo para sincronizar.");
+      return;
+    }
+
+    if (menu.length === 0) {
+      showSyncStatus("Agrega al menos un platillo antes de sincronizar.");
       return;
     }
 
     setSyncingMenu(true);
-    setMenuSyncStatus("Consultando el catálogo de Dolibarr...");
+    let synced = 0;
+    let failed = 0;
+    let firstError = "";
 
     try {
-      const token = await user.getIdToken();
-      const res = await fetch(
-        `/api/sync-menu-from-dolibarr?restaurantId=${encodeURIComponent(
-          restaurantId
-        )}`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      for (let index = 0; index < menu.length; index += 1) {
+        const item = menu[index];
+        setMenuSyncStatus(
+          `Enviando menú al ERP... ${index + 1}/${menu.length}`
+        );
 
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || `HTTP ${res.status}`);
+        const result = await syncMenuProduct({
+          restaurantId,
+          restaurantName: restaurantConfig?.name,
+          item,
+          action: "upsert",
+        });
+
+        if (result.ok) {
+          synced += 1;
+          if (result.productId && result.productId !== item.dolibarrProductId) {
+            await updateMenuItem(item.id, {
+              dolibarrProductId: result.productId,
+            });
+          }
+        } else {
+          failed += 1;
+          firstError = firstError || result.error || "error desconocido";
+        }
       }
 
-      setMenuSyncStatus(
-        `Sincronizado: ${data.created ?? 0} nuevos, ${
-          data.updated ?? 0
-        } actualizados.`
+      showSyncStatus(
+        failed === 0
+          ? `Menú sincronizado con el ERP: ${synced} platillos.`
+          : `Sincronizados ${synced}; fallaron ${failed}. ${firstError}`,
+        9000
       );
-      setTimeout(() => setMenuSyncStatus(""), 5000);
     } catch (err) {
-      console.error("Menu sync error:", err);
-      setMenuSyncStatus(
-        err instanceof Error
-          ? `No se pudo sincronizar: ${err.message}`
-          : "No se pudo sincronizar el menú."
+      console.error("Menu bulk sync error:", err);
+      showSyncStatus(
+        "No se pudo completar la sincronización del menú. Intenta de nuevo.",
+        9000
       );
     } finally {
       setSyncingMenu(false);
@@ -313,10 +436,55 @@ export function MenuManagementView() {
     setImportError(null);
     try {
       const cleanItems = parsedItems.map(({ error, ...item }) => item);
-      await importMenuItemsBatch(cleanItems);
+      const created = await importMenuItemsBatch(cleanItems);
       closeImportModal();
+
+      if (created.length === 0) {
+        showSyncStatus("No se importaron platillos.");
+        return;
+      }
+
+      if (!restaurantId) {
+        showSyncStatus(
+          `${created.length} platillos importados. No hay restaurante para enviarlos al ERP.`
+        );
+        return;
+      }
+
+      let synced = 0;
+      let failed = 0;
+      let firstError = "";
+
+      for (const { id, item } of created) {
+        const result = await syncMenuProduct({
+          restaurantId,
+          restaurantName: restaurantConfig?.name,
+          item: { id, ...item },
+          action: "upsert",
+        });
+
+        if (result.ok) {
+          synced += 1;
+          if (result.productId) {
+            await updateMenuItem(id, { dolibarrProductId: result.productId });
+          }
+        } else {
+          failed += 1;
+          firstError = firstError || result.error || "error desconocido";
+        }
+      }
+
+      showSyncStatus(
+        failed === 0
+          ? `${synced} platillos importados y sincronizados con el ERP.`
+          : `${synced} importados; ${failed} no se pudieron enviar. ${firstError}`,
+        9000
+      );
     } catch (err: any) {
-      setImportError(err.message || "Error al realizar la importación masiva.");
+      const message =
+        err.message || "Error al realizar la importación masiva.";
+      setImportError(message);
+      showSyncStatus(`No se pudo completar la importación: ${message}`, 9000);
     } finally {
       setImporting(false);
     }
@@ -390,11 +558,11 @@ export function MenuManagementView() {
           </Button>
           <Button
             variant="outline"
-            onClick={handleSyncFromDolibarr}
-            disabled={syncingMenu}
+            onClick={handleSyncMenuToDolibarr}
+            disabled={syncingMenu || menu.length === 0}
           >
             <Icon name="sync" size={16} />
-            {syncingMenu ? "Sincronizando..." : "Sincronizar Dolibarr"}
+            {syncingMenu ? "Enviando..." : "Enviar menú al ERP"}
           </Button>
           <Button variant="primary" onClick={openCreate}>
             <Icon name="plus" size={16} />

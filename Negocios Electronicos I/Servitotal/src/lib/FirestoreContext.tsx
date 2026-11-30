@@ -52,10 +52,12 @@ interface FirestoreContextType {
   loadingData: boolean;
 
   // Menu actions
-  addMenuItem: (item: Omit<MenuItem, "id">) => Promise<void>;
+  addMenuItem: (item: Omit<MenuItem, "id">) => Promise<string>;
   updateMenuItem: (id: string, updates: Partial<Omit<MenuItem, "id">>) => Promise<void>;
   deleteMenuItem: (id: string) => Promise<void>;
-  importMenuItemsBatch: (items: Omit<MenuItem, "id">[]) => Promise<void>;
+  importMenuItemsBatch: (
+    items: Omit<MenuItem, "id">[]
+  ) => Promise<Array<{ id: string; item: Omit<MenuItem, "id"> }>>;
 
   // Config actions
   updateRestaurantConfig: (data: Partial<RestaurantConfig>) => Promise<void>;
@@ -134,8 +136,8 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
 
   const addMenuItem = useCallback(
     async (item: Omit<MenuItem, "id">) => {
-      if (!restaurantId) return;
-      await fsAddMenuItem(restaurantId, item);
+      if (!restaurantId) return "";
+      return await fsAddMenuItem(restaurantId, item);
     },
     [restaurantId]
   );
@@ -158,8 +160,8 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
 
   const importMenuItemsBatch = useCallback(
     async (items: Omit<MenuItem, "id">[]) => {
-      if (!restaurantId) return;
-      await fsImportMenuItemsBatch(restaurantId, items);
+      if (!restaurantId) return [];
+      return await fsImportMenuItemsBatch(restaurantId, items);
     },
     [restaurantId]
   );

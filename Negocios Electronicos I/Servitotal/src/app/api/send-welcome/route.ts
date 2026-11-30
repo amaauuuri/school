@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { verifyFirebaseIdToken } from "@/lib/verifyFirebaseToken";
 
 export async function POST(req: Request) {
   try {
+    const authedUser = await verifyFirebaseIdToken(req);
+    if (!authedUser?.email) {
+      return NextResponse.json(
+        { error: "Sesión no válida para enviar el correo de bienvenida." },
+        { status: 401 }
+      );
+    }
+
     const apiKey = process.env.RESEND_API_KEY;
 
     if (!apiKey) {
@@ -13,11 +22,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const { email, name, planName } = await req.json();
-
-    if (!email) {
-      return NextResponse.json({ error: "El correo es obligatorio" }, { status: 400 });
-    }
+    const { name, planName } = await req.json().catch(() => ({}));
+    const email = authedUser.email;
 
     const resend = new Resend(apiKey);
     const from =
