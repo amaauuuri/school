@@ -112,6 +112,8 @@ service cloud.firestore {
         request.resource.data.attempts == 0 &&
         request.resource.data.type in [
           "sale.completed",
+          "sale.created",
+          "sale.upsert",
           "product.upsert",
           "product.delete",
           "employee.upsert",

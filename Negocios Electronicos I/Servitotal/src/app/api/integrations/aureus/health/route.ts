@@ -4,6 +4,7 @@ import { pingAureusHealth } from "@/lib/integrations/aureus/inventory";
 import { isFirebaseAdminConfigured } from "@/lib/integrations/firebaseAdmin";
 import {
   getOutboxCounts,
+  getRecentOutboxEvents,
   userBelongsToRestaurant,
 } from "@/lib/integrations/outboxServer";
 import { verifyFirebaseIdToken } from "@/lib/verifyFirebaseToken";
@@ -17,6 +18,7 @@ export async function GET(req: Request) {
   const restaurantId = (url.searchParams.get("restaurantId") ?? "").trim();
 
   let outbox = null;
+  let lastEvents = null;
   if (restaurantId) {
     const user = await verifyFirebaseIdToken(req);
     if (!user) {
@@ -35,6 +37,7 @@ export async function GET(req: Request) {
     }
 
     outbox = await getOutboxCounts(restaurantId);
+    lastEvents = await getRecentOutboxEvents(restaurantId, 10);
   }
 
   let erp:
@@ -68,6 +71,7 @@ export async function GET(req: Request) {
     syncInventory: cfg.syncInventory,
     firebaseAdmin: isFirebaseAdminConfigured(),
     outbox,
+    lastEvents,
     erp,
     timestamp: new Date().toISOString(),
   });

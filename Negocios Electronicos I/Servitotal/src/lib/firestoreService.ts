@@ -24,6 +24,7 @@ import {
   runTransaction,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { enqueueOutbox } from "./integrations/outboxClient";
 import type { OutboxEvent } from "./integrations/aureus/types";
 import type {
   GlobalOrder,
@@ -196,6 +197,11 @@ export async function updateOrderStatus(
   await updateDoc(ref, { status });
 }
 
+export interface CloseOrderResult {
+  eventQueued: boolean;
+  error?: string;
+}
+
 /**
  * Marks the order as paid, writes an immutable SaleRecord and enqueues the
  * AureusERP sale event in the SAME batch so the sale can never be lost.
@@ -206,7 +212,7 @@ export async function closeOrderAndRecord(
   taxRate: number,
   tip: number = 0,
   event: OutboxEvent
-): Promise<void> {
+): Promise<CloseOrderResult> {
   const subtotal = Math.round(order.totalAmount * 100) / 100;
   const tax = Math.round(subtotal * taxRate * 100) / 100;
   const total = Math.round((subtotal + tax + tip) * 100) / 100;
@@ -242,7 +248,7 @@ export async function closeOrderAndRecord(
 
   try {
     await batch.commit();
-    return;
+    return { eventQueued: true };
   } catch (err) {
     // Never block the restaurant if the outbox rules/collection are not
     // deployed yet. The sale is still recorded and can be re-synced later.
@@ -266,9 +272,18 @@ export async function closeOrderAndRecord(
   await fallback.commit();
 
   try {
-    await setDoc(doc(db, "integration_outbox", event.id), event);
+    await enqueueOutbox(event);
+    return { eventQueued: true };
   } catch (err) {
     console.error("[aureus-outbox] El evento tampoco pudo encolarse:", err);
+
+    return {
+      eventQueued: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "El evento de AureusERP no se pudo encolar.",
+    };
   }
 }
 

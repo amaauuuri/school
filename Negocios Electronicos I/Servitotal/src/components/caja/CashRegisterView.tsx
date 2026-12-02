@@ -27,6 +27,7 @@ export function CashRegisterView() {
   const [tipPercentage, setTipPercentage] = useState<number>(10); // 10% por defecto
   const [closing, setClosing] = useState(false);
   const [closedMsg, setClosedMsg] = useState(false);
+  const [syncWarning, setSyncWarning] = useState("");
 
   const { activeTableId, setActiveTableId } = useServitotalStore();
   const { activeOrders, restaurantConfig, closeOrderAndRecord } = useFirestore();
@@ -53,9 +54,22 @@ export function CashRegisterView() {
   async function handleCloseTable() {
     if (!selectedOrder) return;
     setClosing(true);
+    setSyncWarning("");
     try {
-      await closeOrderAndRecord(selectedOrder, paymentMethod, tipAmount);      setClosedMsg(true);
+      const result = await closeOrderAndRecord(
+        selectedOrder,
+        paymentMethod,
+        tipAmount
+      );
 
+      if (!result.eventQueued) {
+        setSyncWarning(
+          result.error ??
+            "No se pudo encolar el evento de venta para AureusERP."
+        );
+      }
+
+      setClosedMsg(true);
       const closedOrderId = selectedOrder.id;
 
       setTimeout(() => {
@@ -75,6 +89,11 @@ export function CashRegisterView() {
       }, 1500);
     } catch (err) {
       console.error("Error closing table:", err);
+      setSyncWarning(
+        err instanceof Error
+          ? `No se pudo cerrar la mesa: ${err.message}`
+          : "No se pudo cerrar la mesa."
+      );
       setClosing(false);
     }
   }
@@ -240,6 +259,17 @@ export function CashRegisterView() {
             "Cerrar mesa y cobrar"
           )}
         </Button>
+
+        {syncWarning && (
+          <div
+            className="inline-alert inline-alert--error"
+            role="alert"
+            style={{ marginTop: "1rem" }}
+          >
+            La venta se cobró correctamente, pero el evento para AureusERP no se
+            pudo encolar: {syncWarning}
+          </div>
+        )}
       </div>
     </div>
   );

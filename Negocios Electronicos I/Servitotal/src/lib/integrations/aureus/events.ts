@@ -114,13 +114,16 @@ export function buildSaleCompletedEvent(args: {
 
   const items: SaleLine[] = order.items.map((item) => {
     const menuItem = menuById.get(item.platilloId);
+    const unitPriceCents = toCents(item.precioUnitario);
+
     return {
       externalId: item.platilloId,
       productExternalId: productExternalId(order.restaurantId, item.platilloId),
       ...(menuItem?.sku ? { sku: menuItem.sku } : {}),
       name: item.nombre,
       quantity: item.cantidad,
-      unitPriceCents: toCents(item.precioUnitario),
+      unitPriceCents,
+      priceCents: unitPriceCents,
       taxRate,
       ...(item.notas ? { notes: item.notas } : {}),
     };

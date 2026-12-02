@@ -14,6 +14,21 @@ interface OutboxCounts {
   done: number;
 }
 
+interface LastEvent {
+  id: string;
+  type: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError?: string;
+  result?: {
+    warning?: string;
+    data?: { invoicePending?: boolean };
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface HealthResponse {
   ok: boolean;
   enabled: boolean;
@@ -23,6 +38,7 @@ interface HealthResponse {
   branchId: string;
   firebaseAdmin: boolean;
   outbox: OutboxCounts | null;
+  lastEvents: LastEvent[] | null;
   erp: { ok: boolean; data?: unknown; error?: string };
   timestamp: string;
 }
@@ -162,7 +178,103 @@ export function AureusIntegrationCard({
         {health?.erp && !health.erp.ok && health.erp.error && (
           <div style={{ color: "var(--color-danger)" }}>{health.erp.error}</div>
         )}
+        {health && !health.firebaseAdmin && (
+          <div style={{ color: "var(--color-danger)", fontWeight: 500 }}>
+            Sin Firebase Admin el servidor no puede leer ni procesar la cola.
+            Configura FIREBASE_SERVICE_ACCOUNT_JSON o
+            FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.
+          </div>
+        )}
+        {health && !health.configured && health.missing.length > 0 && (
+          <div style={{ color: "var(--color-danger)", fontWeight: 500 }}>
+            El ERP no está configurado; los eventos quedarán pendientes hasta
+            que completes las variables faltantes.
+          </div>
+        )}
       </div>
+
+      {health?.lastEvents && health.lastEvents.length > 0 && (
+        <div style={{ marginTop: "1rem" }}>
+          <strong className="text-sm">Últimos eventos de la cola</strong>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.4rem",
+              marginTop: "0.5rem",
+            }}
+          >
+            {health.lastEvents.slice(0, 5).map((event) => (
+              <div
+                key={event.id}
+                style={{
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "var(--radius-sm)",
+                  padding: "0.5rem 0.65rem",
+                  background: "var(--color-bg)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "0.5rem",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: "0.85rem" }}>
+                    {event.type}
+                  </span>
+                  <span
+                    className="badge badge--neutral"
+                    style={{ textTransform: "none", fontSize: "0.7rem" }}
+                  >
+                    {event.status} · {event.attempts}/{event.maxAttempts}
+                  </span>
+                </div>
+                {event.lastError && (
+                  <div
+                    className="text-sm"
+                    style={{ color: "var(--color-danger)", marginTop: "0.25rem" }}
+                  >
+                    {event.lastError}
+                  </div>
+                )}
+                {event.result?.warning && (
+                  <div
+                    className="text-sm"
+                    style={{ color: "var(--color-warning, #b45309)", marginTop: "0.25rem" }}
+                  >
+                    {event.result.warning}
+                  </div>
+                )}
+                {event.result?.data?.invoicePending && (
+                  <div
+                    className="text-sm"
+                    style={{ color: "var(--color-warning, #b45309)", marginTop: "0.25rem" }}
+                  >
+                    Venta guardada; factura pendiente de configuración contable.
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {health &&
+        health.outbox &&
+        health.outbox.pending +
+          health.outbox.retry +
+          health.outbox.dead +
+          health.outbox.done ===
+          0 && (
+          <p className="text-sm text-muted" style={{ marginTop: "0.75rem" }}>
+            No hay eventos en la cola. Si ya realizaste ventas o cambios de menú,
+            revisa que las reglas de Firestore permitan escribir en{" "}
+            <code>integration_outbox</code> y que Firebase Admin esté configurado.
+          </p>
+        )}
 
       {message && (
         <p className="text-sm" style={{ marginTop: "0.75rem" }} role="status">

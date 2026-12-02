@@ -16,9 +16,48 @@ export function writeOutboxEvent(
   return event.id;
 }
 
-export async function enqueueOutbox(event: OutboxEvent): Promise<string> {
-  await setDoc(outboxDocRef(event.id), event);
+async function enqueueOutboxViaServer(event: OutboxEvent): Promise<string> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Sesión no válida para encolar el evento.");
+  }
+
+  const res = await fetch("/api/integrations/aureus/events", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(event),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const data = (await res.json().catch(() => null)) as
+    | { ok?: boolean; error?: string }
+    | null;
+
+  if (!res.ok || !data?.ok) {
+    throw new Error(
+      data?.error ?? `No se pudo encolar el evento (HTTP ${res.status}).`
+    );
+  }
+
   return event.id;
+}
+
+export async function enqueueOutbox(event: OutboxEvent): Promise<string> {
+  try {
+    await setDoc(outboxDocRef(event.id), event);
+    return event.id;
+  } catch (err) {
+    // Si las reglas de Firestore aún no permiten escribir la outbox,
+    // se encola por el servidor (Firebase Admin) como respaldo.
+    console.warn(
+      "[aureus-outbox] Escritura directa rechazada; usando el servidor:",
+      err
+    );
+    return enqueueOutboxViaServer(event);
+  }
 }
 
 export async function flushOutbox(

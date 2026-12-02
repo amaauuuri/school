@@ -25,6 +25,14 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+function isSaleEventType(type: string): boolean {
+  return (
+    type === "sale.completed" ||
+    type === "sale.created" ||
+    type === "sale.upsert"
+  );
+}
+
 function isRetryable(err: unknown): boolean {
   if (err instanceof AureusNetworkError) return true;
   if (err instanceof AureusHttpError) return err.retryable;
@@ -174,7 +182,7 @@ async function reflectSaleResult(
   result?: unknown,
   error?: string
 ): Promise<void> {
-  if (event.type !== "sale.completed") return;
+  if (!isSaleEventType(event.type)) return;
 
   const payload = event.payload as SaleCompletedPayload;
   if (!payload?.externalId) return;
@@ -281,7 +289,7 @@ export async function processOutbox(
         lockedBy: FieldValue.delete(),
       });
 
-      if (event.type === "sale.completed" && !outcome.skipped) {
+      if (isSaleEventType(event.type) && !outcome.skipped) {
         await reflectSaleResult(db, event, "synced", outcome.result).catch(
           () => undefined
         );
@@ -335,7 +343,7 @@ export async function processOutbox(
         });
 
         summary.dead += 1;
-        if (event.type === "sale.completed") {
+        if (isSaleEventType(event.type)) {
           await reflectSaleResult(db, event, "dead", undefined, message).catch(
             () => undefined
           );
@@ -387,6 +395,73 @@ export async function requeueDeadEvents(
   await batch.commit();
 
   return snapshot.size;
+}
+
+export async function enqueueEventServer(event: OutboxEvent): Promise<void> {
+  if (!isFirebaseAdminConfigured()) {
+    throw new Error("Firebase Admin no está configurado en el servidor.");
+  }
+
+  const db = getAdminDb();
+  if (!db) {
+    throw new Error("No se pudo abrir Firestore Admin.");
+  }
+
+  const ref = db.collection(OUTBOX_COLLECTION).doc(event.id);
+  const existing = await ref.get();
+
+  if (existing.exists) {
+    const data = existing.data() as OutboxEvent;
+    if (data.status === "done") {
+      return;
+    }
+  }
+
+  await ref.set(event);
+}
+
+export interface RecentOutboxEvent {
+  id: string;
+  type: string;
+  status: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError?: string;
+  result?: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getRecentOutboxEvents(
+  restaurantId: string,
+  limit = 10
+): Promise<RecentOutboxEvent[] | null> {
+  if (!isFirebaseAdminConfigured()) return null;
+
+  const db = getAdminDb();
+  if (!db) return null;
+
+  const snapshot = await db
+    .collection(OUTBOX_COLLECTION)
+    .where("restaurantId", "==", restaurantId)
+    .limit(100)
+    .get();
+
+  return snapshot.docs
+    .map((doc) => doc.data() as OutboxEvent)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, limit)
+    .map((event) => ({
+      id: event.id,
+      type: event.type,
+      status: event.status,
+      attempts: event.attempts,
+      maxAttempts: event.maxAttempts,
+      ...(event.lastError ? { lastError: event.lastError } : {}),
+      ...(event.result !== undefined ? { result: event.result } : {}),
+      createdAt: event.createdAt,
+      updatedAt: event.updatedAt,
+    }));
 }
 
 export type OutboxCounts = Record<

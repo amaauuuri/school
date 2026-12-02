@@ -452,7 +452,10 @@ if (! function_exists('servitotal_consume_product')) {
 }
 
 if (! function_exists('servitotal_ensure_invoice')) {
-    function servitotal_ensure_invoice(Order $order): ?AccountMove
+    /**
+     * @return array{0: ?AccountMove, 1: ?string}
+     */
+    function servitotal_ensure_invoice(Order $order): array
     {
         $invoice = $order->accountMoves()
             ->where('move_type', 'out_invoice')
@@ -470,7 +473,7 @@ if (! function_exists('servitotal_ensure_invoice')) {
                 }
             }
 
-            return $invoice;
+            return [$invoice, null];
         }
 
         try {
@@ -502,7 +505,7 @@ if (! function_exists('servitotal_ensure_invoice')) {
 
             SaleOrderFacade::computeSaleOrder($order->refresh());
 
-            return $invoice;
+            return [$invoice, null];
         } catch (Throwable $e) {
             Log::error('Servitotal: no se pudo crear la factura en AureusERP', [
                 'order_id' => $order->id,
@@ -510,7 +513,7 @@ if (! function_exists('servitotal_ensure_invoice')) {
                 'trace'    => $e->getTraceAsString(),
             ]);
 
-            return null;
+            return [null, $e->getMessage()];
         }
     }
 }
@@ -985,17 +988,23 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                     ->first();
 
                 if ($existing) {
-                    $invoice = servitotal_ensure_invoice($existing);
+                    [$invoice, $invoiceError] = servitotal_ensure_invoice($existing);
 
                     if (! $invoice) {
                         return response()->json([
-                            'status'  => 'error',
-                            'message' => 'La venta ya existía, pero la factura no pudo generarse.',
+                            'status'  => 'success',
+                            'message' => 'La venta ya existía; la factura quedó pendiente de configuración contable.',
+                            'warning' => $invoiceError,
                             'data'    => [
-                                'orderId'  => $existing->id,
-                                'order_id' => $existing->id,
+                                'orderId'       => $existing->id,
+                                'order_id'      => $existing->id,
+                                'orderNumber'   => $existing->name,
+                                'order_number'  => $existing->name,
+                                'invoiceId'     => null,
+                                'invoice_id'    => null,
+                                'invoicePending'=> true,
                             ],
-                        ], 500);
+                        ], 200);
                     }
 
                     return servitotal_sale_response($existing, $invoice, false);
@@ -1155,18 +1164,23 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                     return $order;
                 });
 
-                $invoice = servitotal_ensure_invoice($order);
+                [$invoice, $invoiceError] = servitotal_ensure_invoice($order);
 
                 if (! $invoice) {
                     return response()->json([
-                        'status'  => 'error',
-                        'message' => 'La venta se creó, pero no se pudo generar la factura. Revisa la configuración contable de AureusERP.',
+                        'status'  => 'success',
+                        'message' => 'La venta se creó; la factura quedó pendiente de configuración contable.',
+                        'warning' => $invoiceError,
                         'data'    => [
-                            'orderId'     => $order->id,
-                            'order_id'    => $order->id,
-                            'orderNumber' => $order->name,
+                            'orderId'       => $order->id,
+                            'order_id'      => $order->id,
+                            'orderNumber'   => $order->name,
+                            'order_number'  => $order->name,
+                            'invoiceId'     => null,
+                            'invoice_id'    => null,
+                            'invoicePending'=> true,
                         ],
-                    ], 500);
+                    ], 200);
                 }
 
                 Log::info('AureusERP sale synced from Servitotal', [

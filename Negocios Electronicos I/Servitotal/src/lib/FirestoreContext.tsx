@@ -24,6 +24,7 @@ import {
   updateOrderStatus as fsUpdateOrderStatus,
   closeOrderAndRecord as fsCloseOrderAndRecord,
   importMenuItemsBatch as fsImportMenuItemsBatch,
+  type CloseOrderResult,
 } from "./firestoreService";
 import { buildSaleCompletedEvent } from "./integrations/aureus/events";
 import { flushOutboxInBackground } from "./integrations/outboxClient";
@@ -69,7 +70,11 @@ interface FirestoreContextType {
   ) => Promise<string>;
   updateOrderItems: (orderId: string, items: OrderItem[]) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
-  closeOrderAndRecord: (order: GlobalOrder, paymentMethod: PaymentMethod, tipAmount?: number) => Promise<void>;
+  closeOrderAndRecord: (
+    order: GlobalOrder,
+    paymentMethod: PaymentMethod,
+    tipAmount?: number
+  ) => Promise<CloseOrderResult>;
 }
 
 const FirestoreContext = createContext<FirestoreContextType | null>(null);
@@ -220,7 +225,7 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
         restaurant: restaurantConfig,
       });
 
-      await fsCloseOrderAndRecord(
+      const result = await fsCloseOrderAndRecord(
         order,
         paymentMethod,
         taxRate,
@@ -230,7 +235,11 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
 
       // 2. Disparo best-effort del procesador para baja latencia.
       //    El cron de Linux retoma cualquier evento pendiente.
-      flushOutboxInBackground(order.restaurantId, [event.id]);
+      if (result.eventQueued) {
+        flushOutboxInBackground(order.restaurantId, [event.id]);
+      }
+
+      return result;
     },
     [restaurantConfig, menu]
   );

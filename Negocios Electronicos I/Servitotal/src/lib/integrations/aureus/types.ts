@@ -9,6 +9,8 @@ export type ErpPaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
 export type OutboxEventType =
   | "sale.completed"
+  | "sale.created"
+  | "sale.upsert"
   | "product.upsert"
   | "product.delete"
   | "employee.upsert"
@@ -56,6 +58,7 @@ export interface SaleLine {
   name: string;
   quantity: number;
   unitPriceCents: number;
+  priceCents?: number;
   taxRate: number;
   notes?: string;
 }

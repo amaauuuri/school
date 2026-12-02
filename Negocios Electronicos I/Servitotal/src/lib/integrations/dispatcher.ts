@@ -44,7 +44,9 @@ export async function dispatchEvent(
   }
 
   switch (event.type) {
-    case "sale.completed": {
+    case "sale.completed":
+    case "sale.created":
+    case "sale.upsert": {
       const payload = event.payload as SaleCompletedPayload;
       const body = cfg.syncInventory
         ? payload
