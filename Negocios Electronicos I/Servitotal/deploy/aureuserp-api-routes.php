@@ -387,14 +387,19 @@ if (! function_exists('servitotal_stock_location')) {
 }
 
 if (! function_exists('servitotal_stock_available')) {
-    function servitotal_stock_available(Product $product, Location $location): float
+    function servitotal_stock_available(Product $product, Location $location): ?float
     {
         $rows = ProductQuantity::withoutGlobalScopes()
             ->where('product_id', $product->id)
             ->where('location_id', $location->id)
             ->get();
 
-        return (float) $rows->sum('quantity') - (float) $rows->sum('reserved_quantity');
+        if ($rows->isNotEmpty()) {
+            return (float) $rows->sum('quantity') - (float) $rows->sum('reserved_quantity');
+        }
+
+        // Producto no rastreado en inventario: no debe bloquear el POS.
+        return $product->is_storable ? 0.0 : null;
     }
 }
 
@@ -425,6 +430,12 @@ if (! function_exists('servitotal_consume_product')) {
                 'quantity' => (float) $stock->quantity - $quantity,
             ]);
 
+            return;
+        }
+
+        // Si el producto no es inventariable y no tiene stock previo, no se
+        // crea una fila negativa (evita falsos "Agotado" en el POS).
+        if (! $product->is_storable) {
             return;
         }
 
@@ -1222,9 +1233,15 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                         continue;
                     }
 
+                    $available = servitotal_stock_available($product, $location);
+
+                    if ($available === null) {
+                        continue;
+                    }
+
                     $stock[] = [
                         'externalId' => $externalId,
-                        'available'  => servitotal_stock_available($product, $location),
+                        'available'  => $available,
                         'unit'       => $product->uom?->name,
                     ];
                 }

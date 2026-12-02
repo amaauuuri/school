@@ -13,6 +13,14 @@ import type { GlobalOrder, MenuItem, OrderItem } from "@/lib/types";
 
 const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Postres"];
 
+/**
+ * El stock de AureusERP solo debe bloquear platillos cuando la integración
+ * de inventario está configurada y se habilita explícitamente. Por defecto
+ * manda el campo `available` del menú (toggle del panel admin).
+ */
+const STOCK_BLOCKING_ENABLED =
+  process.env.NEXT_PUBLIC_AUREUS_STOCK_BLOCKING === "true";
+
 function normalizeCategories(raw: unknown): string[] {
   if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_CATEGORIES;
   return raw
@@ -79,8 +87,9 @@ export function OrderTakingView() {
   );
 
   // Disponibilidad de inventario en vivo desde AureusERP (poll + cache servidor).
+  // Solo se consulta si el bloqueo por stock está habilitado explícitamente.
   useEffect(() => {
-    if (!restaurantId || menu.length === 0) {
+    if (!STOCK_BLOCKING_ENABLED || !restaurantId || menu.length === 0) {
       setStockByRef({});
       return;
     }
@@ -110,7 +119,7 @@ export function OrderTakingView() {
   }, [restaurantId, menu]);
 
   function isSoldOut(item: MenuItem): boolean {
-    if (!restaurantId) return false;
+    if (!STOCK_BLOCKING_ENABLED || !restaurantId) return false;
     const available = stockByRef[productExternalId(restaurantId, item.id)];
     return typeof available === "number" && available <= 0;
   }
