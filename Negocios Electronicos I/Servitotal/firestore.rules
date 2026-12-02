@@ -14,13 +14,19 @@ service cloud.firestore {
       return isAuthed() && request.auth.uid == restaurantId;
     }
 
-    // Verifica si el usuario autenticado pertenece al restaurante (Admin o Staff)
+    // Datos del perfil del usuario autenticado.
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Verifica si el usuario autenticado pertenece al restaurante (Admin o Staff activo).
     function belongsToRestaurant(restaurantId) {
       return isAuthed() && (
         request.auth.uid == restaurantId ||
         (
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.restaurantId == restaurantId
+          userProfile().restaurantId == restaurantId &&
+          (!userProfile().keys().hasAny(['status']) || userProfile().status != 'INACTIVE')
         )
       );
     }
@@ -34,14 +40,36 @@ service cloud.firestore {
         resource.data.restaurantId == request.auth.uid
       );
 
+      // El usuario solo puede crearse como ADMIN de su propio restaurante.
+      // El dueño puede crear perfiles STAFF asociados a su UID.
       allow create: if isAuthed() && (
-        request.auth.uid == userId ||
-        request.resource.data.restaurantId == request.auth.uid
+        (
+          request.auth.uid == userId &&
+          request.resource.data.role == "ADMIN" &&
+          !request.resource.data.keys().hasAny(["restaurantId"])
+        ) ||
+        (
+          request.resource.data.restaurantId == request.auth.uid &&
+          request.resource.data.role == "STAFF" &&
+          request.resource.data.status == "ACTIVE"
+        )
       );
 
+      // El usuario solo puede cambiar datos personales de su propio perfil;
+      // NO puede cambiarse role, restaurantId ni status. El dueño sí puede
+      // administrar el perfil de su personal.
       allow update: if isAuthed() && (
-        request.auth.uid == userId ||
-        resource.data.restaurantId == request.auth.uid
+        (
+          request.auth.uid == userId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "name",
+            "phone",
+            "restaurantName"
+          ])
+        ) ||
+        (
+          resource.data.restaurantId == request.auth.uid
+        )
       );
 
       allow delete: if isAuthed() && (
@@ -121,6 +149,16 @@ service cloud.firestore {
           "employee.shift",
           "inventory.consume"
         ] &&
+        (
+          request.resource.data.type in [
+            "sale.completed",
+            "sale.created",
+            "sale.upsert",
+            "employee.attendance",
+            "employee.shift"
+          ] ||
+          request.auth.uid == request.resource.data.restaurantId
+        ) &&
         request.resource.data.keys().hasAll([
           "id",
           "type",

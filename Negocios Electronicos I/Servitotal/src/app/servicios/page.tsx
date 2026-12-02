@@ -32,10 +32,15 @@ export default function ServiciosPage() {
     setLoadingPlan(planId);
 
     try {
+      const token = await user.getIdToken();
+
       const res = await fetch("/api/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId, userId: user.uid, userEmail: user.email }),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ planId }),
       });
 
       const data = await res.json().catch(() => null);

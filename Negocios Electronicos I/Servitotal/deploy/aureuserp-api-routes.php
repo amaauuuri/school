@@ -26,8 +26,13 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Webkul\Account\Enums\PaymentType;
+use Webkul\Account\Facades\Account as AccountFacade;
+use Webkul\Account\Models\Journal;
 use Webkul\Account\Models\Move as AccountMove;
+use Webkul\Account\Models\PaymentRegister;
 use Webkul\Employee\Models\Employee;
 use Webkul\Inventory\Models\Location;
 use Webkul\Inventory\Models\ProductQuantity;
@@ -217,8 +222,9 @@ if (! function_exists('servitotal_payment_term_id')) {
 if (! function_exists('servitotal_sale_tax_id')) {
     function servitotal_sale_tax_id(): ?int
     {
+        // accounts_taxes no tiene softDeletes en todas las versiones de AureusERP,
+        // por eso NO se filtra por deleted_at.
         $taxId = DB::table('accounts_taxes')
-            ->whereNull('deleted_at')
             ->where('type_tax_use', 'sale')
             ->where('is_active', true)
             ->where('amount', 16)
@@ -227,7 +233,6 @@ if (! function_exists('servitotal_sale_tax_id')) {
             ->value('id');
 
         $taxId = $taxId ?: DB::table('accounts_taxes')
-            ->whereNull('deleted_at')
             ->where('type_tax_use', 'sale')
             ->where('is_active', true)
             ->orderBy('sort')
@@ -451,11 +456,117 @@ if (! function_exists('servitotal_consume_product')) {
     }
 }
 
+if (! function_exists('servitotal_pay_invoice')) {
+    /**
+     * Registra el pago de una factura ya contabilizada y la concilia.
+     * Devuelve null si no hay nada que pagar o si falla (se registra en el log).
+     */
+    function servitotal_pay_invoice(AccountMove $invoice, string $paymentMethod = 'efectivo'): ?PaymentRegister
+    {
+        try {
+            $paymentState = $invoice->payment_state?->value ?? $invoice->payment_state;
+            $moveState = $invoice->state?->value ?? $invoice->state;
+
+            if ($moveState !== 'posted' || in_array($paymentState, ['paid', 'reversed'], true)) {
+                return null;
+            }
+
+            $lineIds = $invoice->paymentTermLines
+                ->filter(fn ($line) => ! $line->reconciled)
+                ->pluck('id')
+                ->toArray();
+
+            if (empty($lineIds)) {
+                return null;
+            }
+
+            $register = new PaymentRegister;
+            $register->lines = $invoice->lines;
+            $register->company = $invoice->company;
+            $register->currency = $invoice->currency;
+            $register->currency_id = $invoice->currency_id;
+            $register->payment_date = now()->toDateString();
+            $register->payment_type = PaymentType::RECEIVE;
+
+            $register->computeBatches();
+            $register->computeAvailableJournalIds();
+
+            $isCash = in_array(strtolower($paymentMethod), ['efectivo', 'cash', 'liq'], true);
+            $preferredType = $isCash ? 'cash' : 'bank';
+
+            $journalId = DB::table('accounts_journals')
+                ->where('company_id', $invoice->company_id)
+                ->where('type', $preferredType)
+                ->value('id');
+
+            $availableJournalIds = $register->available_journal_ids ?? [];
+
+            if (! $journalId || ! in_array((int) $journalId, array_map('intval', $availableJournalIds), true)) {
+                $journalId = $availableJournalIds[0] ?? null;
+            }
+
+            if (! $journalId) {
+                return null;
+            }
+
+            $journal = Journal::find($journalId);
+            $register->journal_id = $journalId;
+            $register->journal = $journal;
+            $register->computePaymentMethodLineId();
+
+            if (! $register->payment_method_line_id) {
+                return null;
+            }
+
+            $amountsToPay = $register->getTotalAmountsToPay($register->batches);
+            $amount = $amountsToPay['amount_by_default'] ?? $invoice->amount_residual;
+
+            $paymentRegister = PaymentRegister::create([
+                'currency_id'            => $register->currency_id,
+                'journal_id'             => (int) $journalId,
+                'partner_bank_id'        => null,
+                'payment_method_line_id' => $register->payment_method_line_id,
+                'communication'          => $invoice->name,
+                'installments_mode'      => 'full',
+                'payment_date'           => $register->payment_date,
+                'amount'                 => $amount,
+            ]);
+
+            $paymentRegister->lines()->sync($lineIds);
+            $paymentRegister->refresh();
+            $paymentRegister->computeFromLines();
+            $paymentRegister->save();
+
+            AccountFacade::createPayments($paymentRegister);
+
+            $invoice->refresh();
+
+            Log::info('Servitotal: pago registrado en AureusERP', [
+                'invoice_id'  => $invoice->id,
+                'payment_id'  => $paymentRegister->id,
+                'method'      => $paymentMethod,
+                'amount'      => $amount,
+                'payment_state' => $invoice->payment_state?->value ?? $invoice->payment_state,
+            ]);
+
+            return $paymentRegister;
+        } catch (Throwable $e) {
+            Log::error('Servitotal: no se pudo registrar el pago de la factura', [
+                'invoice_id' => $invoice->id,
+                'message'    => $e->getMessage(),
+                'trace'      => $e->getTraceAsString(),
+            ]);
+
+            return null;
+        }
+    }
+}
+
 if (! function_exists('servitotal_ensure_invoice')) {
     /**
      * @return array{0: ?AccountMove, 1: ?string}
      */
-    function servitotal_ensure_invoice(Order $order): array
+    function servitotal_ensure_invoice(Order $order, string $paymentMethod = 'efectivo'): array
     {
         $invoice = $order->accountMoves()
             ->where('move_type', 'out_invoice')
@@ -471,6 +582,13 @@ if (! function_exists('servitotal_ensure_invoice')) {
                         'message'    => $e->getMessage(),
                     ]);
                 }
+            }
+
+            $invoice->refresh();
+
+            if ($invoice->state === \Webkul\Account\Enums\MoveState::POSTED) {
+                servitotal_pay_invoice($invoice, $paymentMethod);
+                $invoice->refresh();
             }
 
             return [$invoice, null];
@@ -503,6 +621,13 @@ if (! function_exists('servitotal_ensure_invoice')) {
                 ]);
             }
 
+            $invoice->refresh();
+
+            if ($invoice->state === \Webkul\Account\Enums\MoveState::POSTED) {
+                servitotal_pay_invoice($invoice, $paymentMethod);
+                $invoice->refresh();
+            }
+
             SaleOrderFacade::computeSaleOrder($order->refresh());
 
             return [$invoice, null];
@@ -533,9 +658,13 @@ if (! function_exists('servitotal_sale_response')) {
                 'invoice_id'    => $invoice->id,
                 'invoiceNumber' => $invoice->name,
                 'invoice_number' => $invoice->name,
-                'amountUntaxed' => (float) $order->amount_untaxed,
-                'amountTax'     => (float) $order->amount_tax,
-                'amountTotal'   => (float) $order->amount_total,
+                'amountUntaxed'  => (float) $order->amount_untaxed,
+                'amountTax'      => (float) $order->amount_tax,
+                'amountTotal'    => (float) $order->amount_total,
+                'paymentState'   => $invoice->payment_state?->value ?? $invoice->payment_state,
+                'payment_state'  => $invoice->payment_state?->value ?? $invoice->payment_state,
+                'amountResidual' => (float) $invoice->amount_residual,
+                'amount_residual'=> (float) $invoice->amount_residual,
             ],
         ], 200);
     }
@@ -980,6 +1109,7 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                 $categoryId = servitotal_category_id(null, $payload['category'] ?? null, $userId);
                 $uomId = servitotal_uom_id();
                 $taxId = servitotal_sale_tax_id();
+                $paymentMethod = $payload['payment']['method'] ?? $payload['paymentMethod'] ?? 'efectivo';
 
                 $existing = Order::withoutGlobalScopes()
                     ->where('client_order_ref', $externalId)
@@ -988,7 +1118,7 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                     ->first();
 
                 if ($existing) {
-                    [$invoice, $invoiceError] = servitotal_ensure_invoice($existing);
+                    [$invoice, $invoiceError] = servitotal_ensure_invoice($existing, $paymentMethod);
 
                     if (! $invoice) {
                         return response()->json([
@@ -1018,7 +1148,6 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                     $dateOrder = now()->toDateString();
                 }
 
-                $paymentMethod = $payload['payment']['method'] ?? $payload['paymentMethod'] ?? 'efectivo';
                 $waiterName = $payload['waiter']['name'] ?? $payload['waiterNombre'] ?? 'Sin asignar';
                 $note = 'Servitotal POS · Pago: '.$paymentMethod.' · Mesero: '.$waiterName.' · Ref: '.$externalId;
 
@@ -1164,7 +1293,7 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
                     return $order;
                 });
 
-                [$invoice, $invoiceError] = servitotal_ensure_invoice($order);
+                [$invoice, $invoiceError] = servitotal_ensure_invoice($order, $paymentMethod);
 
                 if (! $invoice) {
                     return response()->json([
@@ -1383,10 +1512,103 @@ Route::middleware([\App\Http\Middleware\VerifyApiKey::class])
         |------------------------------------------------------------------
         */
         Route::get('/health', function () {
-            return response()->json([
-                'status' => 'success',
-                'erp'    => 'aureuserp',
-                'time'   => now()->toIso8601String(),
-            ], 200);
+            $result = [
+                'status'        => 'success',
+                'erp'           => 'aureuserp',
+                'time'          => now()->toIso8601String(),
+                'database'      => false,
+                'tables'        => [],
+                'seeders'       => [],
+                'counts'        => [],
+                'recent_sales'  => [],
+                'warnings'      => [],
+            ];
+
+            try {
+                DB::select('select 1');
+
+                $result['database'] = true;
+
+                $tables = [
+                    'products_products',
+                    'products_categories',
+                    'unit_of_measures',
+                    'companies',
+                    'partners_partners',
+                    'employees_employees',
+                    'sales_orders',
+                    'sales_order_lines',
+                    'accounts_account_moves',
+                    'accounts_journals',
+                    'accounts_taxes',
+                    'inventories_product_quantities',
+                    'inventories_locations',
+                    'inventories_warehouses',
+                    'servitotal_shifts',
+                    'servitotal_attendance_logs',
+                    'servitotal_inventory_consumptions',
+                ];
+
+                foreach ($tables as $table) {
+                    $result['tables'][$table] = Schema::hasTable($table);
+                }
+
+                $result['seeders'] = [
+                    'companies'      => Schema::hasTable('companies') ? DB::table('companies')->count() : 0,
+                    'categories'     => Schema::hasTable('products_categories') ? DB::table('products_categories')->count() : 0,
+                    'uoms'           => Schema::hasTable('unit_of_measures') ? DB::table('unit_of_measures')->count() : 0,
+                    'payment_terms'  => Schema::hasTable('accounts_payment_terms') ? DB::table('accounts_payment_terms')->count() : 0,
+                    'sale_journals'  => Schema::hasTable('accounts_journals') ? DB::table('accounts_journals')->where('type', 'sale')->count() : 0,
+                    'sale_taxes'     => Schema::hasTable('accounts_taxes') ? DB::table('accounts_taxes')->where('type_tax_use', 'sale')->count() : 0,
+                ];
+
+                if (Schema::hasTable('products_products')) {
+                    $result['counts']['products'] = DB::table('products_products')->count();
+                }
+
+                if (Schema::hasTable('employees_employees')) {
+                    $result['counts']['employees'] = DB::table('employees_employees')->count();
+                }
+
+                if (Schema::hasTable('sales_orders')) {
+                    $result['counts']['sales_orders'] = DB::table('sales_orders')->count();
+                    $result['recent_sales'] = DB::table('sales_orders')
+                        ->orderByDesc('id')
+                        ->limit(5)
+                        ->get(['id', 'name', 'state', 'invoice_status', 'amount_total', 'created_at'])
+                        ->toArray();
+                }
+
+                if (Schema::hasTable('accounts_account_moves')) {
+                    $result['counts']['invoices'] = DB::table('accounts_account_moves')
+                        ->where('move_type', 'out_invoice')
+                        ->count();
+                }
+
+                if (Schema::hasTable('servitotal_shifts')) {
+                    $result['counts']['servitotal_shifts'] = DB::table('servitotal_shifts')->count();
+                }
+
+                if (Schema::hasTable('servitotal_attendance_logs')) {
+                    $result['counts']['servitotal_attendance_logs'] = DB::table('servitotal_attendance_logs')->count();
+                }
+
+                foreach ($result['tables'] as $table => $exists) {
+                    if (! $exists) {
+                        $result['warnings'][] = "Falta la tabla {$table}";
+                    }
+                }
+
+                foreach (['companies', 'categories', 'uoms', 'payment_terms', 'sale_journals', 'sale_taxes'] as $key) {
+                    if (empty($result['seeders'][$key])) {
+                        $result['warnings'][] = "Falta configuración base: {$key}";
+                    }
+                }
+            } catch (Throwable $e) {
+                $result['status'] = 'error';
+                $result['error']  = $e->getMessage();
+            }
+
+            return response()->json($result, $result['status'] === 'success' ? 200 : 500);
         });
     });

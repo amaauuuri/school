@@ -447,9 +447,22 @@ export async function getRecentOutboxEvents(
     .limit(100)
     .get();
 
+  const statusPriority: Record<string, number> = {
+    dead: 0,
+    retry: 1,
+    pending: 2,
+    processing: 3,
+    done: 4,
+  };
+
   return snapshot.docs
     .map((doc) => doc.data() as OutboxEvent)
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .sort((a, b) => {
+      const byStatus =
+        (statusPriority[a.status] ?? 9) - (statusPriority[b.status] ?? 9);
+      if (byStatus !== 0) return byStatus;
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    })
     .slice(0, limit)
     .map((event) => ({
       id: event.id,
@@ -511,6 +524,11 @@ export async function userBelongsToRestaurant(
   const snapshot = await db.collection("users").doc(uid).get();
   if (!snapshot.exists) return false;
 
-  const data = snapshot.data() as { restaurantId?: string } | undefined;
+  const data = snapshot.data() as
+    | { restaurantId?: string; status?: string }
+    | undefined;
+
+  if (data?.status === "INACTIVE") return false;
+
   return data?.restaurantId === restaurantId;
 }

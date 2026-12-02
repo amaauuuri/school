@@ -29,6 +29,22 @@ interface LastEvent {
   updatedAt: string;
 }
 
+interface ErpHealthData {
+  database?: boolean;
+  tables?: Record<string, boolean>;
+  seeders?: Record<string, number>;
+  counts?: Record<string, number>;
+  recent_sales?: Array<{
+    id: number | string;
+    name: string;
+    state: string;
+    invoice_status: string;
+    amount_total: number | string;
+    created_at: string;
+  }>;
+  warnings?: string[];
+}
+
 interface HealthResponse {
   ok: boolean;
   enabled: boolean;
@@ -39,7 +55,7 @@ interface HealthResponse {
   firebaseAdmin: boolean;
   outbox: OutboxCounts | null;
   lastEvents: LastEvent[] | null;
-  erp: { ok: boolean; data?: unknown; error?: string };
+  erp: { ok: boolean; data?: ErpHealthData; error?: string };
   timestamp: string;
 }
 
@@ -193,9 +209,54 @@ export function AureusIntegrationCard({
         )}
       </div>
 
+      {health?.erp?.data && (
+        <div
+          style={{
+            marginTop: "1rem",
+            padding: "0.75rem",
+            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-sm)",
+            background: "var(--color-bg)",
+          }}
+        >
+          <strong className="text-sm">Diagnóstico de AureusERP</strong>
+          <div className="text-sm" style={{ marginTop: "0.4rem", lineHeight: 1.7 }}>
+            <div>
+              <strong>Base de datos:</strong>{" "}
+              {health.erp.data.database ? "OK" : "Sin conexión"}
+            </div>
+            <div>
+              <strong>Ventas:</strong>{" "}
+              {health.erp.data.counts?.sales_orders ?? "—"} ·{" "}
+              <strong>Facturas:</strong>{" "}
+              {health.erp.data.counts?.invoices ?? "—"} ·{" "}
+              <strong>Productos:</strong>{" "}
+              {health.erp.data.counts?.products ?? "—"} ·{" "}
+              <strong>Empleados:</strong>{" "}
+              {health.erp.data.counts?.employees ?? "—"}
+            </div>
+            {health.erp.data.recent_sales &&
+              health.erp.data.recent_sales.length > 0 && (
+                <div>
+                  <strong>Última venta:</strong>{" "}
+                  {health.erp.data.recent_sales[0].name} (
+                  {health.erp.data.recent_sales[0].state})
+                </div>
+              )}
+            {health.erp.data.warnings &&
+              health.erp.data.warnings.length > 0 && (
+                <div style={{ color: "var(--color-warning, #b45309)" }}>
+                  <strong>Avisos:</strong>{" "}
+                  {health.erp.data.warnings.slice(0, 5).join(" · ")}
+                </div>
+              )}
+          </div>
+        </div>
+      )}
+
       {health?.lastEvents && health.lastEvents.length > 0 && (
         <div style={{ marginTop: "1rem" }}>
-          <strong className="text-sm">Últimos eventos de la cola</strong>
+          <strong className="text-sm">Eventos de la cola (primero fallidos/reintentos)</strong>
           <div
             style={{
               display: "flex",

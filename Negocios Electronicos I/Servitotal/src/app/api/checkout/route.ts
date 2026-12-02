@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getPlanByKey } from "@/lib/plans";
+import { verifyFirebaseIdToken } from "@/lib/verifyFirebaseToken";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,9 @@ function getAppUrl(req: Request) {
 
   // En desarrollo el navegador puede estar en 3000, 3001, etc.
   // Usar su origen evita redirigir a un puerto/origen distinto y perder la sesión.
-  const base = isDev && origin ? origin : configured || origin;
+  // El origen real del navegador es más confiable que un APP_URL mal
+  // configurado en producción.
+  const base = origin || configured || (isDev ? "http://localhost:3000" : "");
 
   return (base || "http://localhost:3000").replace(/\/+$/, "");
 }
@@ -74,6 +77,16 @@ export async function POST(req: Request) {
     );
   }
 
+  const authedUser = await verifyFirebaseIdToken(req);
+  if (!authedUser) {
+    return fail(
+      401,
+      "UNAUTHENTICATED",
+      "Inicia sesión para contratar un plan.",
+      id
+    );
+  }
+
   let body: any;
   try {
     body = await req.json();
@@ -82,20 +95,29 @@ export async function POST(req: Request) {
   }
 
   const planId = String(body?.planId ?? "").trim();
-  const userId = String(body?.userId ?? "").trim();
-  const userEmail =
-    typeof body?.userEmail === "string" ? body.userEmail.trim() : "";
+  const userId = authedUser.uid;
+  const userEmail = authedUser.email ?? "";
 
-  if (!planId || !userId) {
+  if (!planId) {
     return fail(
       400,
       "MISSING_FIELDS",
-      "Falta información para iniciar el pago.",
+      "Falta el plan que quieres contratar.",
       id
     );
   }
 
   const plan = getPlanByKey(planId);
+
+  if (plan.key !== planId) {
+    return fail(
+      400,
+      "INVALID_PLAN",
+      "El plan seleccionado no es válido.",
+      id
+    );
+  }
+
   const appUrl = getAppUrl(req);
 
   try {
@@ -119,6 +141,7 @@ export async function POST(req: Request) {
       success_url: `${appUrl}/precios/success?session_id={CHECKOUT_SESSION_ID}&plan=${plan.key}`,
       cancel_url: `${appUrl}/servicios`,
       customer_email: userEmail || undefined,
+      client_reference_id: userId,
       metadata: {
         userId,
         planId: plan.key,

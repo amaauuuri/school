@@ -66,7 +66,7 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
   }, [user, profile, loading, requireAdmin, router]);
 
   // Pantalla de carga universal mientras se resuelve la sesión de Firebase
-  if (loading || (user && user.emailVerified && loadingData)) {
+  if (loading || (user && loadingData)) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
         <div className="text-muted">Cargando aplicación...</div>
@@ -75,10 +75,43 @@ export function AuthGuard({ children, requireAdmin = false }: AuthGuardProps) {
   }
 
   if (!user) return null;
+
+  if (!profile) {
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: "100vh",
+          gap: "1rem",
+          padding: "1.5rem",
+          textAlign: "center",
+        }}
+      >
+        <h1 style={{ fontWeight: 600 }}>No pudimos cargar tu perfil</h1>
+        <p className="text-muted">
+          Vuelve a iniciar sesión o contacta a soporte si el problema continúa.
+        </p>
+        <Button
+          variant="primary"
+          onClick={async () => {
+            await logout();
+            router.push("/login");
+          }}
+        >
+          Volver a iniciar sesión
+        </Button>
+      </div>
+    );
+  }
+
   if ((profile as any)?.status === "INACTIVE") return null;
 
-  // 🔴 PASO 2 DEL PLAN: Si el correo NO ha sido verificado, MOSTRAR OBLIGATORIAMENTE la pantalla de verificación.
-  if (!user.emailVerified) {
+  // El ADMIN debe verificar su correo. Los STAFF son dados de alta por el
+  // dueño con contraseña, por lo que pueden entrar sin ese paso.
+  if (!user.emailVerified && profile?.role === "ADMIN") {
     const handleCheckVerification = async () => {
       setChecking(true);
       setMessage(null);

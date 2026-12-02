@@ -87,8 +87,10 @@ export function RestaurantSettingsView() {
   
       snap.docs.forEach((docSnap) => {
         const data = docSnap.data();
-        totalSales += data.totalAmount || 0;
-        totalTips += data.tip || 0;
+        const subtotal = Number(data.subtotal ?? data.totalAmount ?? 0);
+        const tax = Number(data.tax ?? 0);
+        totalSales += subtotal + tax;
+        totalTips += Number(data.tip ?? 0);
   
         if (Array.isArray(data.items)) {
           data.items.forEach((item: any) => {
@@ -169,17 +171,19 @@ export function RestaurantSettingsView() {
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const fetchStaff = async () => {
-    if (!profile?.restaurantName) return;
+    if (!profile?.uid) return;
     setLoadingStaff(true);
     try {
       const q = query(
         collection(db, "users"),
-        where("role", "==", "STAFF"),
-        where("restaurantId", "==", profile.uid),
-        where("restaurantName", "==", profile.restaurantName)
+        where("restaurantId", "==", profile.uid)
       );
       const snap = await getDocs(q);
-      setStaffMembers(snap.docs.map((d) => d.data() as StaffMember));
+      setStaffMembers(
+        snap.docs
+          .map((d) => d.data() as StaffMember)
+          .filter((member) => member.role === "STAFF")
+      );
     } finally {
       setLoadingStaff(false);
     }
@@ -632,6 +636,7 @@ export function RestaurantSettingsView() {
                   <th style={{ padding: "0.75rem 0.5rem" }}>Nombre</th>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Correo</th>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Puesto</th>
+                  <th style={{ padding: "0.75rem 0.5rem" }}>Estado</th>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Fecha de alta</th>
                   <th style={{ padding: "0.75rem 0.5rem", textAlign: "right" }}>Acción</th>
                 </tr>
@@ -644,6 +649,20 @@ export function RestaurantSettingsView() {
                     <td style={{ padding: "0.75rem 0.5rem" }}>
                       <span className="badge badge--neutral" style={{ fontSize: "0.7rem" }}>
                         {m.position ?? "waiter"}
+                      </span>
+                    </td>
+                    <td style={{ padding: "0.75rem 0.5rem" }}>
+                      <span
+                        className="badge badge--neutral"
+                        style={{
+                          fontSize: "0.7rem",
+                          color:
+                            m.status === "INACTIVE"
+                              ? "var(--color-danger)"
+                              : "var(--color-success)",
+                        }}
+                      >
+                        {m.status ?? "ACTIVE"}
                       </span>
                     </td>
                     <td style={{ padding: "0.75rem 0.5rem", color: "var(--color-text-muted)", fontSize: "0.875rem" }}>

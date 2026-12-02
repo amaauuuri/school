@@ -32,7 +32,9 @@ export default function ContactoPage() {
   const [phone, setPhone] = useState("");
   const [restaurantName, setRestaurantName] = useState("");
   const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState("");
   const [status, setStatus] = useState("");
+  const [sending, setSending] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
 
   function moveSlide(direction: number) {
@@ -42,25 +44,48 @@ export default function ContactoPage() {
     );
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    setStatus("");
+    setSending(true);
 
-    const subject = `Contacto Servitotal · ${restaurantName || name}`;
-    const body = [
-      `Nombre: ${name}`,
-      `Correo: ${email}`,
-      phone ? `Teléfono: ${phone}` : null,
-      restaurantName ? `Restaurante: ${restaurantName}` : null,
-      "",
-      message,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          phone,
+          restaurantName,
+          message,
+          website,
+        }),
+      });
 
-    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-      subject
-    )}&body=${encodeURIComponent(body)}`;
-    setStatus("Se abrió tu cliente de correo con el mensaje listo para enviar.");
+      const data = (await res.json().catch(() => null)) as
+        | { ok?: boolean; error?: string }
+        | null;
+
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || "No se pudo enviar el mensaje.");
+      }
+
+      setStatus("Mensaje enviado. Te responderemos por correo.");
+      setName("");
+      setEmail("");
+      setPhone("");
+      setRestaurantName("");
+      setMessage("");
+    } catch (err) {
+      setStatus(
+        err instanceof Error
+          ? `${err.message} También puedes escribir a ${CONTACT_EMAIL}.`
+          : `No se pudo enviar el mensaje. Escríbenos a ${CONTACT_EMAIL}.`
+      );
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -77,6 +102,22 @@ export default function ContactoPage() {
             <div className="contact-card" id="contacto-form">
               <h2 className="contact-card__title">Envíanos un mensaje</h2>
               <form onSubmit={handleSubmit}>
+                <input
+                  type="text"
+                  name="website"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: "-9999px",
+                    width: "1px",
+                    height: "1px",
+                    opacity: 0,
+                  }}
+                />
                 <div className="form-stack">
                   <div className="form-group">
                     <label className="form-label" htmlFor="contactName">
@@ -151,13 +192,17 @@ export default function ContactoPage() {
                     />
                   </div>
 
-                  <Button type="submit" variant="primary" block>
-                    Preparar correo
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    block
+                    disabled={sending}
+                  >
+                    {sending ? "Enviando..." : "Enviar mensaje"}
                   </Button>
 
                   <p className="form-hint" role="status" aria-live="polite">
-                    {status ||
-                      "Este formulario abre tu cliente de correo; no guarda datos en el sitio."}
+                    {status || "Te responderemos al correo que nos compartas."}
                   </p>
                 </div>
               </form>

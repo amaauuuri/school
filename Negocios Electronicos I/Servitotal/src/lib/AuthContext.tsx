@@ -14,7 +14,7 @@ import {
   signOut as secondarySignOut,
   sendEmailVerification as secondarySendEmail,
 } from "firebase/auth";
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { initializeApp, getApp, deleteApp } from "firebase/app";
 import { auth, db, firebaseConfig } from "./firebase";
 import { buildEmployeeUpsertEvent } from "./integrations/aureus/events";
@@ -173,23 +173,15 @@ useEffect(() => {
     const cleanId = identifier.trim();
     
     try {
-      let targetEmail = cleanId;
-
-      // If not an email (no '@'), search by phone number in Firestore
+      // El login por teléfono requeriría leer Firestore antes de autenticar,
+      // lo cual está bloqueado por las reglas. Usamos correo electrónico.
       if (!cleanId.includes("@")) {
-        const cleanPhone = cleanId.replace(/\s+/g, "");
-        const q = query(collection(db, "users"), where("phone", "==", cleanPhone));
-        const querySnap = await getDocs(q);
-
-        if (querySnap.empty) {
-          throw { code: "auth/user-not-found" };
-        }
-
-        const userDoc = querySnap.docs[0].data() as UserProfile;
-        targetEmail = userDoc.email;
+        throw new Error(
+          "Ingresa tu correo electrónico para iniciar sesión."
+        );
       }
 
-      await signIn(targetEmail, password);
+      await signIn(cleanId, password);
     } catch (error) {
       setLoading(false);
       throw new Error(mapFirebaseError(error));

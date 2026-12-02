@@ -29,10 +29,12 @@ export async function POST(req: Request) {
     const from =
       process.env.RESEND_FROM_EMAIL?.trim() ||
       "Servitotal <onboarding@resend.dev>";
-    const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(
-      /\/+$/,
-      ""
-    );
+    const origin = (req.headers.get("origin") || "").trim();
+    const appUrl = (
+      origin ||
+      process.env.APP_URL ||
+      "http://localhost:3000"
+    ).replace(/\/+$/, "");
 
     const { data, error } = await resend.emails.send({
       from,

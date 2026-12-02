@@ -3,8 +3,6 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
 import { initRestaurantIfNeeded } from "@/lib/firestoreService";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/Button";
@@ -22,7 +20,10 @@ function SuccessPageContent() {
   const [errorMsg, setErrorMsg] = useState("");
   const [retryKey, setRetryKey] = useState(0);
 
-  const plan = getPlanByKey(searchParams.get("plan") || searchParams.get("planId"));
+  const initialPlan = getPlanByKey(
+    searchParams.get("plan") || searchParams.get("planId")
+  );
+  const [activePlan, setActivePlan] = useState(initialPlan);
   const sessionId = searchParams.get("session_id");
 
   useEffect(() => {
@@ -63,29 +64,38 @@ function SuccessPageContent() {
           phone: profile!.phone,
         });
 
-        const restaurantRef = doc(db, "restaurants", user!.uid);
-        await setDoc(
-          restaurantRef,
-          {
-            status: "SUBSCRIBED",
-            planId: plan.key,
-            updatedAt: new Date().toISOString(),
-          },
-          { merge: true }
-        );
+        const token = await user!.getIdToken();
 
-        const userRef = doc(db, "users", user!.uid);
-        await setDoc(
-          userRef,
-          {
-            subscriptionStatus: "SUBSCRIBED",
-            planId: plan.key,
+        // El servidor consulta la sesión real en Stripe y solo entonces
+        // actualiza Firestore con Firebase Admin. El plan NO se toma del URL.
+        const activationRes = await fetch("/api/activate-subscription", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
           },
-          { merge: true }
-        );
+          body: JSON.stringify({ sessionId }),
+        });
+
+        const activation = (await activationRes.json().catch(() => null)) as
+          | {
+              ok?: boolean;
+              message?: string;
+              plan?: { key?: string };
+            }
+          | null;
+
+        if (!activationRes.ok || !activation?.ok) {
+          throw new Error(
+            activation?.message ||
+              "No se pudo verificar el pago con Stripe."
+          );
+        }
+
+        const serverPlan = getPlanByKey(activation.plan?.key ?? initialPlan.key);
+        setActivePlan(serverPlan);
 
         try {
-          const token = await user!.getIdToken();
           await fetch("/api/send-welcome", {
             method: "POST",
             headers: {
@@ -94,7 +104,7 @@ function SuccessPageContent() {
             },
             body: JSON.stringify({
               name: profile!.name || "Administrador",
-              planName: plan.name,
+              planName: serverPlan.name,
             }),
           });
         } catch (mailErr) {
@@ -129,8 +139,8 @@ function SuccessPageContent() {
     profile,
     authLoading,
     sessionId,
-    plan.key,
-    plan.name,
+    initialPlan.key,
+    initialPlan.name,
     router,
     retryKey,
   ]);
@@ -168,7 +178,7 @@ function SuccessPageContent() {
             </div>
             <h1 className="success-card__title">Suscripción activa</h1>
             <p className="text-muted">
-              Tu cuenta quedó configurada con el plan <strong>{plan.name}</strong>.
+              Tu cuenta quedó configurada con el plan <strong>{activePlan.name}</strong>.
               Te llevaremos a la consola en unos segundos.
             </p>
             <Button

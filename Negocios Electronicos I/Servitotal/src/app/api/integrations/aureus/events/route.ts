@@ -24,6 +24,13 @@ const ALLOWED_TYPES: OutboxEventType[] = [
   "inventory.consume",
 ];
 
+const OWNER_ONLY_TYPES: OutboxEventType[] = [
+  "product.upsert",
+  "product.delete",
+  "employee.upsert",
+  "inventory.consume",
+];
+
 function isOutboxEvent(value: unknown): value is OutboxEvent {
   if (!value || typeof value !== "object") return false;
   const event = value as Partial<OutboxEvent>;
@@ -87,6 +94,21 @@ export async function POST(req: Request) {
   if (!allowed) {
     return NextResponse.json(
       { ok: false, error: "No tienes acceso a este restaurante." },
+      { status: 403 }
+    );
+  }
+
+  // Ventas/asistencias las puede encolar el staff. Cambios de catálogo,
+  // empleados e inventario manual quedan reservados al dueño.
+  if (
+    OWNER_ONLY_TYPES.includes(event.type) &&
+    user.uid !== event.restaurantId
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "Solo el administrador puede encolar este tipo de evento.",
+      },
       { status: 403 }
     );
   }

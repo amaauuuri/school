@@ -97,13 +97,13 @@ export default function LoginPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div className="form-group">
                 <label className="form-label" htmlFor="identifier">
-                  Correo electrónico o Teléfono celular
+                  Correo electrónico
                 </label>
                 <input
                   id="identifier"
-                  type="text"
+                  type="email"
                   className="form-input"
-                  placeholder="ejemplo@restaurante.com o 5512345678"
+                  placeholder="ejemplo@restaurante.com"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
