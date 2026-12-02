@@ -10,6 +10,12 @@ import { getPlanByKey, getPlanTableLimit } from "@/lib/plans";
 import { collection, query, where, getDocs, doc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { QRCodeSVG } from "qrcode.react";
+import { AureusIntegrationCard } from "./AureusIntegrationCard";
+import {
+  deactivateEmployeeInErp,
+  syncEmployeesBatch,
+} from "@/lib/integrations/employeeSync";
+import type { EmployeePosition } from "@/lib/integrations/aureus/types";
 
 interface StaffMember extends UserProfile {}
 
@@ -153,9 +159,13 @@ export function RestaurantSettingsView() {
   const [staffName, setStaffName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPassword, setStaffPassword] = useState("");
+  const [staffPosition, setStaffPosition] =
+    useState<EmployeePosition>("waiter");
   const [staffError, setStaffError] = useState("");
   const [staffSuccess, setStaffSuccess] = useState("");
   const [submittingStaff, setSubmittingStaff] = useState(false);
+  const [syncingStaff, setSyncingStaff] = useState(false);
+  const [staffSyncMessage, setStaffSyncMessage] = useState("");
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
   const fetchStaff = async () => {
@@ -185,11 +195,19 @@ export function RestaurantSettingsView() {
     setStaffSuccess("");
     setSubmittingStaff(true);
     try {
-      await createStaffAccount(staffName, staffEmail, staffPassword);
-      setStaffSuccess("¡Personal registrado! Se envió un correo de verificación.");
+      await createStaffAccount(
+        staffName,
+        staffEmail,
+        staffPassword,
+        staffPosition
+      );
+      setStaffSuccess(
+        "¡Personal registrado! Se envió un correo de verificación y el alta quedó en la cola de AureusERP."
+      );
       setStaffName("");
       setStaffEmail("");
       setStaffPassword("");
+      setStaffPosition("waiter");
       await fetchStaff();
       setTimeout(() => {
         setShowAddForm(false);
@@ -199,6 +217,66 @@ export function RestaurantSettingsView() {
       setStaffError(err.message ?? "Error al crear la cuenta del personal.");
     } finally {
       setSubmittingStaff(false);
+    }
+  }
+
+  async function handleSyncStaff() {
+    if (!profile?.uid) return;
+    setSyncingStaff(true);
+    setStaffSyncMessage("");
+    try {
+      const employees = new Map<
+        string,
+        {
+          uid: string;
+          name: string;
+          email: string;
+          phone?: string;
+          position: "waiter" | "cook" | "cashier" | "admin" | "other";
+          branchId: string;
+          status: "ACTIVE" | "INACTIVE";
+        }
+      >();
+
+      employees.set(profile.uid, {
+        uid: profile.uid,
+        name: profile.name,
+        email: profile.email,
+        phone: profile.phone,
+        position: "admin",
+        branchId: profile.branchId ?? "main",
+        status: profile.status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+      });
+
+      for (const member of staffMembers) {
+        employees.set(member.uid, {
+          uid: member.uid,
+          name: member.name,
+          email: member.email,
+          phone: member.phone,
+          position: member.position ?? "waiter",
+          branchId: member.branchId ?? "main",
+          status: member.status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+        });
+      }
+
+      const result = await syncEmployeesBatch(
+        profile.uid,
+        Array.from(employees.values())
+      );
+
+      setStaffSyncMessage(
+        result.warning ??
+          `Personal en cola: ${result.queued}. Procesados: ${result.processed}. Fallidos: ${result.failed}.`
+      );
+    } catch (err) {
+      setStaffSyncMessage(
+        err instanceof Error
+          ? err.message
+          : "No se pudo sincronizar el personal."
+      );
+    } finally {
+      setSyncingStaff(false);
     }
   }
 
@@ -214,6 +292,22 @@ export function RestaurantSettingsView() {
         status: "INACTIVE",
         restaurantName: "",
       });
+
+      const member = staffMembers.find((entry) => entry.uid === uid);
+      if (member && profile?.uid) {
+        void deactivateEmployeeInErp(profile.uid, {
+          uid: member.uid,
+          name: member.name,
+          email: member.email,
+          phone: member.phone,
+          position: member.position ?? "waiter",
+          branchId: member.branchId ?? "main",
+          status: "INACTIVE",
+        }).catch((err) => {
+          console.error("[aureus-employees] No se pudo desactivar:", err);
+        });
+      }
+
       await fetchStaff();
     } catch (err) {
       console.error("Error al revocar acceso:", err);
@@ -336,6 +430,8 @@ export function RestaurantSettingsView() {
         </div>
       </form>
 
+      <AureusIntegrationCard restaurantId={profile?.uid ?? null} />
+
       {/* 📱 TARJETA NUEVA: MENÚ DIGITAL QR */}
       <div className="card">
         <h3 style={{ fontWeight: 600, marginBottom: "0.25rem" }}>Menú Digital QR</h3>
@@ -398,14 +494,38 @@ export function RestaurantSettingsView() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
           <div>
             <h3 style={{ fontWeight: 600 }}>Personal del Restaurante</h3>
-            <p className="text-sm text-muted">Meseros y cajeros con acceso a la vista operativa.</p>
+            <p className="text-sm text-muted">
+              Meseros, cocineros y administradores con acceso operativo. Cada
+              alta se sincroniza con AureusERP.
+            </p>
           </div>
           {!showAddForm && (
-            <Button onClick={() => setShowAddForm(true)} variant="outline">
-              + Agregar miembro
-            </Button>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <Button
+                onClick={handleSyncStaff}
+                variant="outline"
+                disabled={syncingStaff || staffMembers.length === 0}
+              >
+                <Icon name="sync" size={15} />
+                {syncingStaff ? "Sincronizando..." : "Sincronizar al ERP"}
+              </Button>
+              <Button onClick={() => setShowAddForm(true)} variant="outline">
+                + Agregar miembro
+              </Button>
+            </div>
           )}
         </div>
+
+        {staffSyncMessage && (
+          <p
+            className="text-sm text-muted"
+            role="status"
+            aria-live="polite"
+            style={{ marginBottom: "1rem" }}
+          >
+            {staffSyncMessage}
+          </p>
+        )}
 
         {showAddForm ? (
           <form
@@ -457,6 +577,24 @@ export function RestaurantSettingsView() {
                 />
               </div>
               <div className="form-group">
+                <label className="form-label" htmlFor="staffPosition">Puesto</label>
+                <select
+                  id="staffPosition"
+                  className="form-select"
+                  value={staffPosition}
+                  onChange={(e) =>
+                    setStaffPosition(e.target.value as EmployeePosition)
+                  }
+                  disabled={submittingStaff}
+                >
+                  <option value="waiter">Mesero</option>
+                  <option value="cook">Cocinero</option>
+                  <option value="cashier">Cajero</option>
+                  <option value="admin">Administrador</option>
+                  <option value="other">Otro</option>
+                </select>
+              </div>
+              <div className="form-group">
                 <label className="form-label" htmlFor="staffPassword">Contraseña de acceso</label>
                 <input
                   id="staffPassword"
@@ -493,7 +631,7 @@ export function RestaurantSettingsView() {
                 <tr style={{ borderBottom: "2px solid var(--color-border)", color: "var(--color-text-muted)", fontWeight: 600 }}>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Nombre</th>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Correo</th>
-                  <th style={{ padding: "0.75rem 0.5rem" }}>Rol</th>
+                  <th style={{ padding: "0.75rem 0.5rem" }}>Puesto</th>
                   <th style={{ padding: "0.75rem 0.5rem" }}>Fecha de alta</th>
                   <th style={{ padding: "0.75rem 0.5rem", textAlign: "right" }}>Acción</th>
                 </tr>
@@ -504,7 +642,9 @@ export function RestaurantSettingsView() {
                     <td style={{ padding: "0.75rem 0.5rem", fontWeight: 500 }}>{m.name}</td>
                     <td style={{ padding: "0.75rem 0.5rem" }}>{m.email}</td>
                     <td style={{ padding: "0.75rem 0.5rem" }}>
-                      <span className="badge badge--neutral" style={{ fontSize: "0.7rem" }}>{m.role}</span>
+                      <span className="badge badge--neutral" style={{ fontSize: "0.7rem" }}>
+                        {m.position ?? "waiter"}
+                      </span>
                     </td>
                     <td style={{ padding: "0.75rem 0.5rem", color: "var(--color-text-muted)", fontSize: "0.875rem" }}>
                       {new Date(m.createdAt).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" })}

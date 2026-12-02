@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { Icon } from "@/components/ui/Icon";
 import { formatCurrency } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
-import { syncMenuProduct } from "@/lib/menuDolibarrSync";
+import { syncMenuBatch, syncMenuProduct } from "@/lib/integrations/menuSync";
 import type { MenuItem } from "@/lib/types";
 
 const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Postres"];
@@ -24,7 +24,7 @@ const EMPTY_FORM = {
   price: "",
   category: "Alimentos",
   available: true,
-  dolibarrProductId: "",
+  sku: "",
 };
 
 // Helper de parseo CSV
@@ -125,9 +125,7 @@ export function MenuManagementView() {
       price: String(item.price),
       category: item.category,
       available: item.available,
-      dolibarrProductId: item.dolibarrProductId
-        ? String(item.dolibarrProductId)
-        : "",
+      sku: item.sku ?? "",
     });
     setModalOpen(true);
   }
@@ -149,16 +147,13 @@ export function MenuManagementView() {
     if (!form.name || isNaN(price)) return;
     setSaving(true);
     try {
-      const parsedDolibarrId = parseInt(form.dolibarrProductId, 10);
-      const payload = {
+      const payload: Omit<MenuItem, "id"> = {
         name: form.name,
         description: form.description,
         price,
         category: form.category,
         available: form.available,
-        dolibarrProductId: Number.isFinite(parsedDolibarrId)
-          ? parsedDolibarrId
-          : 0,
+        sku: form.sku.trim(),
       };
 
       let itemId = editingId;
@@ -178,7 +173,17 @@ export function MenuManagementView() {
         return;
       }
 
-      const savedItem: MenuItem = { id: itemId, ...payload };
+      const originalItem = editingId
+        ? menu.find((entry) => entry.id === editingId)
+        : undefined;
+      const savedItem: MenuItem = {
+        id: itemId,
+        ...payload,
+        ...(originalItem?.recipe ? { recipe: originalItem.recipe } : {}),
+        ...(originalItem?.aureusProductId
+          ? { aureusProductId: originalItem.aureusProductId }
+          : {}),
+      };
       const result = await syncMenuProduct({
         restaurantId,
         restaurantName: restaurantConfig?.name,
@@ -190,17 +195,29 @@ export function MenuManagementView() {
         showSyncStatus(
           `Platillo guardado. No se pudo enviar al ERP: ${
             result.error || "error desconocido"
-          }`,
+          }. El evento se reintentará automáticamente.`,
           9000
         );
         return;
       }
 
-      if (result.productId && result.productId !== savedItem.dolibarrProductId) {
-        await updateMenuItem(itemId, { dolibarrProductId: result.productId });
+      const updates: Partial<Omit<MenuItem, "id">> = {};
+      const numericProductId = Number(result.productId);
+      if (Number.isFinite(numericProductId) && numericProductId > 0) {
+        updates.aureusProductId = numericProductId;
+      }
+      if (result.sku) updates.sku = result.sku;
+      if (Object.keys(updates).length > 0) {
+        await updateMenuItem(itemId, updates);
       }
 
-      showSyncStatus("Platillo guardado y sincronizado con el ERP.");
+      showSyncStatus(
+        result.queued
+          ? `Platillo guardado. En cola para AureusERP: ${
+              result.warning ?? "se procesará automáticamente."
+            }`
+          : "Platillo guardado y sincronizado con AureusERP."
+      );
     } catch (err) {
       console.error("Menu save error:", err);
       showSyncStatus(
@@ -218,6 +235,8 @@ export function MenuManagementView() {
     if (!deletingItem) return;
     setSaving(true);
     try {
+      let warning = "";
+
       if (restaurantId) {
         const result = await syncMenuProduct({
           restaurantId,
@@ -227,20 +246,20 @@ export function MenuManagementView() {
         });
 
         if (!result.ok) {
-          showSyncStatus(
-            `No se eliminó el platillo porque no se pudo actualizar el ERP: ${
-              result.error || "error desconocido"
-            }`,
-            9000
-          );
-          return;
+          warning = `El platillo se eliminó localmente, pero el ERP rechazó la baja: ${
+            result.error || "error desconocido"
+          }`;
+        } else if (result.queued) {
+          warning = `El platillo se eliminó localmente; la baja quedó en cola para AureusERP: ${
+            result.warning ?? "se procesará automáticamente."
+          }`;
         }
       }
 
       await deleteMenuItem(deletingItem.id);
       setDeleteModalOpen(false);
       setDeletingItem(null);
-      showSyncStatus("Platillo eliminado y actualizado en el ERP.");
+      showSyncStatus(warning || "Platillo eliminado y actualizado en AureusERP.", 9000);
     } catch (err) {
       console.error("Menu delete error:", err);
       showSyncStatus(
@@ -272,14 +291,20 @@ export function MenuManagementView() {
         showSyncStatus(
           `Disponibilidad guardada; no se pudo actualizar el ERP: ${
             result.error || "error desconocido"
-          }`,
+          }. Se reintentará automáticamente.`,
           9000
         );
         return;
       }
 
-      if (result.productId && result.productId !== item.dolibarrProductId) {
-        await updateMenuItem(item.id, { dolibarrProductId: result.productId });
+      const updates: Partial<Omit<MenuItem, "id">> = {};
+      const numericId = Number(result.productId);
+      if (Number.isFinite(numericId) && numericId > 0) {
+        updates.aureusProductId = numericId;
+      }
+      if (result.sku) updates.sku = result.sku;
+      if (Object.keys(updates).length > 0) {
+        await updateMenuItem(item.id, updates);
       }
     } catch (err) {
       console.error("Menu availability sync error:", err);
@@ -290,7 +315,7 @@ export function MenuManagementView() {
     }
   }
 
-  async function handleSyncMenuToDolibarr() {
+  async function handleSyncMenuToErp() {
     if (!restaurantId) {
       showSyncStatus("No hay un restaurante activo para sincronizar.");
       return;
@@ -302,40 +327,55 @@ export function MenuManagementView() {
     }
 
     setSyncingMenu(true);
-    let synced = 0;
-    let failed = 0;
-    let firstError = "";
+    setMenuSyncStatus(
+      `Enviando ${menu.length} platillos a AureusERP...`
+    );
 
     try {
-      for (let index = 0; index < menu.length; index += 1) {
-        const item = menu[index];
-        setMenuSyncStatus(
-          `Enviando menú al ERP... ${index + 1}/${menu.length}`
-        );
+      const batch = await syncMenuBatch({
+        restaurantId,
+        restaurantName: restaurantConfig?.name,
+        items: menu,
+        action: "upsert",
+      });
 
-        const result = await syncMenuProduct({
-          restaurantId,
-          restaurantName: restaurantConfig?.name,
-          item,
-          action: "upsert",
-        });
+      let synced = 0;
+      let failed = 0;
+      let firstError = "";
 
-        if (result.ok) {
-          synced += 1;
-          if (result.productId && result.productId !== item.dolibarrProductId) {
-            await updateMenuItem(item.id, {
-              dolibarrProductId: result.productId,
-            });
-          }
-        } else {
+      for (const result of batch.results) {
+        if (!result.ok) {
           failed += 1;
           firstError = firstError || result.error || "error desconocido";
+          continue;
         }
+
+        synced += 1;
+        const item = menu.find((entry) => entry.id === result.itemId);
+        if (!item) continue;
+
+        const updates: Partial<Omit<MenuItem, "id">> = {};
+        const numericId = Number(result.productId);
+        if (Number.isFinite(numericId) && numericId > 0) {
+          updates.aureusProductId = numericId;
+        }
+        if (result.sku) updates.sku = result.sku;
+        if (Object.keys(updates).length > 0) {
+          await updateMenuItem(item.id, updates);
+        }
+      }
+
+      if (batch.warning) {
+        showSyncStatus(
+          `${batch.queued} platillos en cola para AureusERP. ${batch.warning}`,
+          9000
+        );
+        return;
       }
 
       showSyncStatus(
         failed === 0
-          ? `Menú sincronizado con el ERP: ${synced} platillos.`
+          ? `Menú sincronizado con AureusERP: ${synced} platillos.`
           : `Sincronizados ${synced}; fallaron ${failed}. ${firstError}`,
         9000
       );
@@ -396,15 +436,9 @@ export function MenuManagementView() {
               String(raw.available).toLowerCase() === "sí";
           }
 
-          const parsedDolibarrId = parseInt(
-            String(
-              raw.dolibarrProductId ??
-                raw.dolibarr_product_id ??
-                raw.id_dolibarr ??
-                ""
-            ),
-            10
-          );
+          const sku = String(
+            raw.sku ?? raw.SKU ?? raw.codigo ?? raw.code ?? raw.codigo_erp ?? ""
+          ).trim();
 
           const errors: string[] = [];
           if (!name) errors.push("Falta nombre");
@@ -416,9 +450,7 @@ export function MenuManagementView() {
             price,
             category,
             available,
-            dolibarrProductId: Number.isFinite(parsedDolibarrId)
-              ? parsedDolibarrId
-              : 0,
+            ...(sku ? { sku } : {}),
             error: errors.length > 0 ? errors.join(", ") : undefined,
           };
         }
@@ -451,32 +483,47 @@ export function MenuManagementView() {
         return;
       }
 
+      const batch = await syncMenuBatch({
+        restaurantId,
+        restaurantName: restaurantConfig?.name,
+        items: created.map(({ id, item }) => ({ id, ...item })),
+        action: "upsert",
+      });
+
       let synced = 0;
       let failed = 0;
       let firstError = "";
 
-      for (const { id, item } of created) {
-        const result = await syncMenuProduct({
-          restaurantId,
-          restaurantName: restaurantConfig?.name,
-          item: { id, ...item },
-          action: "upsert",
-        });
-
-        if (result.ok) {
-          synced += 1;
-          if (result.productId) {
-            await updateMenuItem(id, { dolibarrProductId: result.productId });
-          }
-        } else {
+      for (const result of batch.results) {
+        if (!result.ok) {
           failed += 1;
           firstError = firstError || result.error || "error desconocido";
+          continue;
         }
+
+        synced += 1;
+        const updates: Partial<Omit<MenuItem, "id">> = {};
+        const numericId = Number(result.productId);
+        if (Number.isFinite(numericId) && numericId > 0) {
+          updates.aureusProductId = numericId;
+        }
+        if (result.sku) updates.sku = result.sku;
+        if (Object.keys(updates).length > 0) {
+          await updateMenuItem(result.itemId, updates);
+        }
+      }
+
+      if (batch.warning) {
+        showSyncStatus(
+          `${created.length} platillos importados; quedaron en cola para AureusERP. ${batch.warning}`,
+          9000
+        );
+        return;
       }
 
       showSyncStatus(
         failed === 0
-          ? `${synced} platillos importados y sincronizados con el ERP.`
+          ? `${synced} platillos importados y sincronizados con AureusERP.`
           : `${synced} importados; ${failed} no se pudieron enviar. ${firstError}`,
         9000
       );
@@ -558,7 +605,7 @@ export function MenuManagementView() {
           </Button>
           <Button
             variant="outline"
-            onClick={handleSyncMenuToDolibarr}
+            onClick={handleSyncMenuToErp}
             disabled={syncingMenu || menu.length === 0}
           >
             <Icon name="sync" size={16} />
@@ -706,15 +753,14 @@ export function MenuManagementView() {
             </div>
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="menu-dolibarr-id">ID producto Dolibarr (opcional)</label>
+            <label className="form-label" htmlFor="menu-sku">SKU en AureusERP (opcional)</label>
             <input
-              id="menu-dolibarr-id"
-              type="number"
+              id="menu-sku"
+              type="text"
               className="form-input"
-              min="0"
-              value={form.dolibarrProductId}
-              onChange={(e) => setForm({ ...form, dolibarrProductId: e.target.value })}
-              placeholder="0 = no descuenta stock"
+              value={form.sku}
+              onChange={(e) => setForm({ ...form, sku: e.target.value })}
+              placeholder="ej. PLAT-001 (se sincroniza automáticamente)"
             />
           </div>
         </div>
@@ -803,7 +849,9 @@ export function MenuManagementView() {
           <p className="text-sm text-muted">
             Sube el archivo <strong>CSV</strong> o <strong>JSON</strong> generado por la IA a partir del menú físico.
             El archivo debe incluir las columnas: <code>name</code>, <code>description</code>,{" "}
-            <code>price</code>, <code>category</code> y <code>available</code>.
+            <code>price</code>, <code>category</code> y <code>available</code>.{" "}
+            Opcionalmente <code>sku</code> para enlazar el producto con
+            AureusERP.
           </p>
 
           <div

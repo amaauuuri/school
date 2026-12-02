@@ -97,5 +97,66 @@ service cloud.firestore {
 
       allow update, delete: if false; // Inmutable para preservar la integridad de los reportes
     }
+
+    // ─── 4. OUTBOX DE INTEGRACIÓN CON AUREUSERP ─────────────────────────────
+    // 'integration_outbox/{eventId}': eventos creados por el cliente (ventas,
+    // productos, empleados). El procesamiento/borrado lo hace el cron con
+    // Firebase Admin (bypassa reglas), por eso update/delete se niegan aquí.
+    match /integration_outbox/{eventId} {
+      allow read: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId);
+
+      allow create: if isAuthed() &&
+        belongsToRestaurant(request.resource.data.restaurantId) &&
+        request.resource.data.status == "pending" &&
+        request.resource.data.attempts == 0 &&
+        request.resource.data.type in [
+          "sale.completed",
+          "product.upsert",
+          "product.delete",
+          "employee.upsert",
+          "employee.attendance",
+          "employee.shift",
+          "inventory.consume"
+        ] &&
+        request.resource.data.keys().hasAll([
+          "id",
+          "type",
+          "restaurantId",
+          "idempotencyKey",
+          "payload",
+          "status",
+          "attempts",
+          "maxAttempts",
+          "availableAt",
+          "createdAt",
+          "updatedAt"
+        ]);
+
+      allow update, delete: if false;
+    }
+
+    // ─── 5. ASISTENCIA / TURNOS ──────────────────────────────────────────────
+    // 'staff_shifts/{staffUid}_{YYYY-MM-DD}': entrada/salida del empleado.
+    match /staff_shifts/{shiftId} {
+      allow read: if isAuthed() && (
+        belongsToRestaurant(resource.data.restaurantId) &&
+        (request.auth.uid == resource.data.staffUid ||
+          request.auth.uid == resource.data.restaurantId)
+      );
+
+      allow create: if isAuthed() &&
+        belongsToRestaurant(request.resource.data.restaurantId) &&
+        request.auth.uid == request.resource.data.staffUid;
+
+      allow update: if isAuthed() &&
+        belongsToRestaurant(resource.data.restaurantId) &&
+        request.resource.data.restaurantId == resource.data.restaurantId &&
+        (request.auth.uid == resource.data.staffUid ||
+          request.auth.uid == resource.data.restaurantId);
+
+      allow delete: if isAuthed() &&
+        request.auth.uid == resource.data.restaurantId;
+    }
   }
 }

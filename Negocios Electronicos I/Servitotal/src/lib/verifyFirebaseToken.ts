@@ -10,8 +10,9 @@ export interface VerifiedFirebaseUser {
 
 /**
  * Verifica un Firebase ID Token contra Google Identity Toolkit.
- * Se usa en Route Handlers que escriben en servicios externos (Dolibarr/Resend)
- * para evitar que endpoints internos queden abiertos a llamadas anónimas.
+ * Se usa en Route Handlers que escriben en servicios externos
+ * (AureusERP/Resend) para evitar que endpoints internos queden abiertos a
+ * llamadas anónimas.
  */
 export async function verifyFirebaseIdToken(
   req: Request

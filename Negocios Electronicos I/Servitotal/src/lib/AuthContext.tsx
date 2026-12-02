@@ -17,6 +17,12 @@ import {
 import { doc, getDoc, setDoc, collection, query, where, getDocs } from "firebase/firestore";
 import { initializeApp, getApp, deleteApp } from "firebase/app";
 import { auth, db, firebaseConfig } from "./firebase";
+import { buildEmployeeUpsertEvent } from "./integrations/aureus/events";
+import {
+  enqueueOutbox,
+  flushOutboxInBackground,
+} from "./integrations/outboxClient";
+import type { EmployeePosition } from "./integrations/aureus/types";
 
 export interface UserProfile {
   uid: string;
@@ -26,6 +32,10 @@ export interface UserProfile {
   restaurantName: string;
   role: "ADMIN" | "STAFF";
   createdAt: string;
+  status?: "ACTIVE" | "INACTIVE";
+  position?: EmployeePosition;
+  branchId?: string;
+  aureusEmployeeId?: number | string;
   /** For STAFF accounts: the admin owner's UID (= restaurantId in Firestore) */
   restaurantId?: string;
 }
@@ -44,7 +54,12 @@ interface AuthContextType {
     password: string,
     phone?: string
   ) => Promise<void>;
-  createStaffAccount: (name: string, email: string, password: string) => Promise<void>;
+  createStaffAccount: (
+    name: string,
+    email: string,
+    password: string,
+    position?: EmployeePosition
+  ) => Promise<void>;
   logout: () => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   reloadUser: () => Promise<void>;
@@ -57,6 +72,22 @@ let loggingOut = false;
 /** Evita que AuthGuard redirija a /login justo después de cerrar sesión. */
 export function isLoggingOut() {
   return loggingOut;
+}
+
+async function enqueueEmployeeSync(
+  restaurantId: string,
+  profile: UserProfile
+): Promise<void> {
+  try {
+    const event = buildEmployeeUpsertEvent({
+      restaurantId,
+      employee: profile,
+    });
+    await enqueueOutbox(event);
+    flushOutboxInBackground(restaurantId);
+  } catch (err) {
+    console.error("[aureus-employees] No se pudo encolar el empleado:", err);
+  }
 }
 
 export function mapFirebaseError(error: any): string {
@@ -184,9 +215,13 @@ useEffect(() => {
           name: googleUser.displayName || "Partner Servitotal",
           restaurantName: googleUser.displayName ? `Restaurante de ${googleUser.displayName}` : "Mi Restaurante",
           role: "ADMIN",
+          position: "admin",
+          branchId: "main",
+          status: "ACTIVE",
           createdAt: new Date().toISOString(),
         };
         await setDoc(docRef, newProfile);
+        await enqueueEmployeeSync(googleUser.uid, newProfile);
         setProfile(newProfile);
       } else {
         setProfile(docSnap.data() as UserProfile);
@@ -218,12 +253,16 @@ useEffect(() => {
         name,
         restaurantName,
         role: "ADMIN",
+        position: "admin",
+        branchId: "main",
+        status: "ACTIVE",
         createdAt: new Date().toISOString(),
       };
 
       // Save profile to firestore
       await setDoc(doc(db, "users", firebaseUser.uid), newProfile);
-      
+      await enqueueEmployeeSync(firebaseUser.uid, newProfile);
+
       setUser(firebaseUser);
       setProfile(newProfile);
 
@@ -236,13 +275,19 @@ useEffect(() => {
   };
 
   // Create Staff Account (Admin creates it for their restaurant)
-  const createStaffAccount = async (name: string, email: string, password: string) => {
+  const createStaffAccount = async (
+    name: string,
+    email: string,
+    password: string,
+    position: EmployeePosition = "waiter"
+  ) => {
     if (!profile || profile.role !== "ADMIN" || !user) {
       throw new Error("Solo los administradores pueden crear cuentas de personal.");
     }
 
     const restaurantName = profile.restaurantName;
     const restaurantId = user.uid;
+    const branchId = profile.branchId ?? "main";
 
     let secondaryApp;
     try {
@@ -262,11 +307,15 @@ useEffect(() => {
         name,
         restaurantName,
         role: "STAFF",
+        position,
+        branchId,
+        status: "ACTIVE",
         createdAt: new Date().toISOString(),
         restaurantId,
       };
 
       await setDoc(doc(db, "users", newStaffUser.uid), newStaffProfile);
+      await enqueueEmployeeSync(restaurantId, newStaffProfile);
       await secondarySendEmail(newStaffUser);
       await secondarySignOut(secondaryAuth);
       await deleteApp(secondaryApp);

@@ -8,6 +8,7 @@ const NAV_ITEMS: AppNavItem[] = [
   { href: "/dashboard/mesas", label: "Mesas", icon: "table" },
   { href: "/dashboard/ordenes", label: "Órdenes", icon: "order" },
   { href: "/dashboard/caja", label: "Caja", icon: "card" },
+  { href: "/dashboard/asistencia", label: "Asistencia", icon: "clock" },
 ];
 
 interface DashboardLayoutProps {

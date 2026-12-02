@@ -1,0 +1,11 @@
+# Servitotal -> AureusERP outbox processor (AWS Lightsail)
+#
+# Instalar:
+#   chmod +x /var/www/servitotal/scripts/aureus-cron.sh
+#   crontab -e
+#   (pegar la línea de abajo ajustando la ruta)
+#
+# El script carga .env.local automáticamente y usa CRON_SECRET.
+# Log por defecto: ~/servitotal-aureus.log
+#
+* * * * * /var/www/servitotal/scripts/aureus-cron.sh

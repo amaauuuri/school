@@ -45,7 +45,7 @@ export default function NosotrosPage() {
               <p className="project-story__text">
                 La primera versión resolvió mesas y comandas. Después se
                 integraron caja, reportes, accesos por rol y la sincronización
-                con Dolibarr para inventario y pedidos.
+                con AureusERP para ventas, facturas, personal e inventario.
               </p>
             </div>
 

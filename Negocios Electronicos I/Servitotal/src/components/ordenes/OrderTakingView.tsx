@@ -7,6 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import { formatCurrency, useServitotalStore } from "@/lib/store";
 import { useFirestore } from "@/lib/FirestoreContext";
 import { useAuth } from "@/lib/AuthContext";
+import { productExternalId } from "@/lib/integrations/aureus/ids";
+import { fetchInventoryAvailability } from "@/lib/integrations/inventoryClient";
 import type { GlobalOrder, MenuItem, OrderItem } from "@/lib/types";
 
 const DEFAULT_CATEGORIES = ["Alimentos", "Bebidas", "Postres"];
@@ -20,13 +22,21 @@ function normalizeCategories(raw: unknown): string[] {
 
 export function OrderTakingView() {
   const { activeTableId, setActiveTableId } = useServitotalStore();
-  const { menu, activeOrders, createOrder, updateOrderItems, updateOrderStatus, restaurantConfig } =
-    useFirestore();
+  const {
+    menu,
+    activeOrders,
+    createOrder,
+    updateOrderItems,
+    updateOrderStatus,
+    restaurantConfig,
+    restaurantId,
+  } = useFirestore();
   const { user, profile } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [stockByRef, setStockByRef] = useState<Record<string, number>>({});
 
   // The mesaNumero is stored as a string in activeTableId
   const mesaNumero = activeTableId ? parseInt(activeTableId, 10) : null;
@@ -67,6 +77,43 @@ export function OrderTakingView() {
   const filteredMenu = menu.filter(
     (item) => item.category === activeCategory && item.available
   );
+
+  // Disponibilidad de inventario en vivo desde AureusERP (poll + cache servidor).
+  useEffect(() => {
+    if (!restaurantId || menu.length === 0) {
+      setStockByRef({});
+      return;
+    }
+
+    let cancelled = false;
+    const externalIds = menu
+      .filter((item) => item.available)
+      .map((item) => productExternalId(restaurantId, item.id));
+
+    const load = async () => {
+      const result = await fetchInventoryAvailability(
+        restaurantId,
+        externalIds
+      );
+      if (!cancelled && result.ok) {
+        setStockByRef(result.stock);
+      }
+    };
+
+    void load();
+    const timer = window.setInterval(() => void load(), 60000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [restaurantId, menu]);
+
+  function isSoldOut(item: MenuItem): boolean {
+    if (!restaurantId) return false;
+    const available = stockByRef[productExternalId(restaurantId, item.id)];
+    return typeof available === "number" && available <= 0;
+  }
 
   // Keep cart in a ref for the debounce callback to always see the latest value
   const cartRef = useRef(cart);
@@ -137,19 +184,18 @@ export function OrderTakingView() {
   // ─── Cart helpers ──────────────────────────────────────────────────────────
 
   function addItem(item: MenuItem) {
+    if (isSoldOut(item)) return;
+
     setCart((prev) => {
       const existing = prev.find((c) => c.platilloId === item.id);
       if (existing) {
-        const mappedProductId =
-          existing.dolibarrProductId ?? item.dolibarrProductId;
+        const mappedSku = existing.sku ?? item.sku;
         return prev.map((c) =>
           c.platilloId === item.id
             ? {
                 ...c,
                 cantidad: c.cantidad + 1,
-                ...(mappedProductId
-                  ? { dolibarrProductId: mappedProductId }
-                  : {}),
+                ...(mappedSku ? { sku: mappedSku } : {}),
               }
             : c
         );
@@ -162,9 +208,7 @@ export function OrderTakingView() {
           cantidad: 1,
           precioUnitario: item.price,
           notas: "",
-          ...(item.dolibarrProductId
-            ? { dolibarrProductId: item.dolibarrProductId }
-            : {}),
+          ...(item.sku ? { sku: item.sku } : {}),
         },
       ];
     });
@@ -285,23 +329,31 @@ export function OrderTakingView() {
 
         {/* Menu item cards */}
         <div className="menu-item-grid">
-          {filteredMenu.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="menu-item-card"
-              onClick={() => addItem(item)}
-            >
-              <div className="menu-item-card__name">{item.name}</div>
-              <div className="menu-item-card__desc">{item.description}</div>
-              <div className="menu-item-card__footer">
-                <span className="menu-item-card__price">
-                  {formatCurrency(item.price)}
-                </span>
-                <span className="text-sm text-muted">+ Agregar</span>
-              </div>
-            </button>
-          ))}
+          {filteredMenu.map((item) => {
+            const soldOut = isSoldOut(item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="menu-item-card"
+                onClick={() => addItem(item)}
+                disabled={soldOut}
+                aria-disabled={soldOut}
+                style={{ opacity: soldOut ? 0.55 : 1 }}
+              >
+                <div className="menu-item-card__name">{item.name}</div>
+                <div className="menu-item-card__desc">{item.description}</div>
+                <div className="menu-item-card__footer">
+                  <span className="menu-item-card__price">
+                    {formatCurrency(item.price)}
+                  </span>
+                  <span className="text-sm text-muted">
+                    {soldOut ? "Agotado" : "+ Agregar"}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
           {filteredMenu.length === 0 && (
             <div style={{ gridColumn: "1/-1" }}>
               <EmptyState

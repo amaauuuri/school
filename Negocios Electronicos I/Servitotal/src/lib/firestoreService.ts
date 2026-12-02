@@ -24,12 +24,10 @@ import {
   runTransaction,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { INITIAL_MENU, INITIAL_CONFIG } from "./mock-data";
+import type { OutboxEvent } from "./integrations/aureus/types";
 import type {
-  DolibarrSyncMeta,
   GlobalOrder,
   MenuItem,
-  MenuCategory,
   OrderItem,
   OrderStatus,
   PaymentMethod,
@@ -76,6 +74,7 @@ export async function initRestaurantIfNeeded(
       email: profile.email,
       tableCount: 8,
       taxRate: 0.16, // Always fixed at 16%
+      branchId: "main",
       duenoUid: uid,
       createdAt: new Date().toISOString(),
     };
@@ -198,49 +197,79 @@ export async function updateOrderStatus(
 }
 
 /**
- * Guarda el resultado de la sincronización con Dolibarr en el pedido.
- * No afecta a sales_history (colección inmutable).
- */
-export async function updateOrderDolibarrSync(
-  orderId: string,
-  sync: DolibarrSyncMeta
-): Promise<void> {
-  const ref = doc(db, "orders_global", orderId);
-  await updateDoc(ref, { dolibarrSync: sync });
-}
-
-/**
- * Marks the order as paid, then writes an immutable SaleRecord to sales_history including tip.
+ * Marks the order as paid, writes an immutable SaleRecord and enqueues the
+ * AureusERP sale event in the SAME batch so the sale can never be lost.
  */
 export async function closeOrderAndRecord(
   order: GlobalOrder,
   paymentMethod: PaymentMethod,
   taxRate: number,
-  tip: number = 0
+  tip: number = 0,
+  event: OutboxEvent
 ): Promise<void> {
-  const batch = writeBatch(db);
+  const subtotal = Math.round(order.totalAmount * 100) / 100;
+  const tax = Math.round(subtotal * taxRate * 100) / 100;
+  const total = Math.round((subtotal + tax + tip) * 100) / 100;
 
-  // 1. Mark order as pagado
   const orderRef = doc(db, "orders_global", order.id);
-  batch.update(orderRef, { status: "pagado", paymentMethod });
-
-  // 2. Write immutable sales_history record
   const saleId = generateId();
   const saleRef = doc(db, "sales_history", saleId);
-  const saleRecord: Omit<SaleRecord, "id"> & { tip?: number } = {
+  const saleRecord: Omit<SaleRecord, "id"> = {
     restaurantId: order.restaurantId,
     mesaNumero: order.mesaNumero,
     items: order.items,
     totalAmount: order.totalAmount,
-    tip, // 👈 Ahora sí guarda la propina en Firestore
+    subtotal,
+    tax,
+    tip,
+    total,
     paymentMethod,
     closedAt: new Date().toISOString(),
     poolStaff: order.poolStaff,
     ...(order.poolStaffName ? { poolStaffName: order.poolStaffName } : {}),
+    aureusEventId: event.id,
   };
-  batch.set(saleRef, saleRecord);
 
-  await batch.commit();
+  // Atomic path: sale + immutable history + outbox event.
+  const batch = writeBatch(db);
+  batch.update(orderRef, {
+    status: "pagado",
+    paymentMethod,
+    aureusSync: { status: "queued", eventId: event.id },
+  });
+  batch.set(saleRef, saleRecord);
+  batch.set(doc(db, "integration_outbox", event.id), event);
+
+  try {
+    await batch.commit();
+    return;
+  } catch (err) {
+    // Never block the restaurant if the outbox rules/collection are not
+    // deployed yet. The sale is still recorded and can be re-synced later.
+    console.error(
+      "[aureus-outbox] No se pudo guardar venta+evento en el mismo batch; se guarda la venta sin evento:",
+      err
+    );
+  }
+
+  const fallback = writeBatch(db);
+  fallback.update(orderRef, {
+    status: "pagado",
+    paymentMethod,
+    aureusSync: {
+      status: "failed",
+      eventId: event.id,
+      error: "No se pudo encolar el evento de AureusERP.",
+    },
+  });
+  fallback.set(saleRef, saleRecord);
+  await fallback.commit();
+
+  try {
+    await setDoc(doc(db, "integration_outbox", event.id), event);
+  } catch (err) {
+    console.error("[aureus-outbox] El evento tampoco pudo encolarse:", err);
+  }
 }
 
 export function subscribeActiveOrders(
@@ -268,7 +297,7 @@ export function subscribeActiveOrders(
         poolStaff: data.poolStaff ?? "",
         ...(data.poolStaffName ? { poolStaffName: data.poolStaffName } : {}),
         paymentMethod: data.paymentMethod,
-        ...(data.dolibarrSync ? { dolibarrSync: data.dolibarrSync } : {}),
+        ...(data.aureusSync ? { aureusSync: data.aureusSync } : {}),
       };
     });
     callback(orders);

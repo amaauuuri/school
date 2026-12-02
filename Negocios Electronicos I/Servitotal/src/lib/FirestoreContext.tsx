@@ -24,14 +24,12 @@ import {
   updateOrderStatus as fsUpdateOrderStatus,
   closeOrderAndRecord as fsCloseOrderAndRecord,
   importMenuItemsBatch as fsImportMenuItemsBatch,
-  updateOrderDolibarrSync as fsUpdateOrderDolibarrSync,
 } from "./firestoreService";
-import { buildDolibarrPayload, syncSaleToDolibarr } from "./dolibarrSync";
+import { buildSaleCompletedEvent } from "./integrations/aureus/events";
+import { flushOutboxInBackground } from "./integrations/outboxClient";
 import type {
-  DolibarrSyncMeta,
   GlobalOrder,
   MenuItem,
-  MenuCategory,
   OrderItem,
   OrderStatus,
   PaymentMethod,
@@ -211,66 +209,30 @@ export function FirestoreProvider({ children }: { children: React.ReactNode }) {
     async (order: GlobalOrder, paymentMethod: PaymentMethod, tipAmount: number = 0) => {
       const taxRate = restaurantConfig?.taxRate ?? 0.16;
 
-      // 1. Operación crítica: cerrar la venta en Firestore.
-      await fsCloseOrderAndRecord(order, paymentMethod, taxRate, tipAmount);
-
-      // 2. Sincronización best-effort: NO se espera, NO bloquea la UI.
-      void (async () => {
-        const result = await syncSaleToDolibarr(
-          buildDolibarrPayload(
-            order,
-            paymentMethod,
-            tipAmount,
-            taxRate,
-            restaurantConfig
-              ? {
-                  name: restaurantConfig.name,
-                  address: restaurantConfig.address,
-                  phone: restaurantConfig.phone,
-                  email: restaurantConfig.email,
-                }
-              : undefined
-          )
-        );
-
-        const syncedAt = new Date().toISOString();
-        const status =
-          result.status ?? (result.ok ? "fully_paid" : "failed");
-
-        const meta: DolibarrSyncMeta = {
-          status,
-          refExt: result.refExt ?? `SERVITOTAL-${order.id}`,
-          syncedAt,
-          ...(result.orderId ? { orderId: result.orderId } : {}),
-          ...(result.invoiceId ? { invoiceId: result.invoiceId } : {}),
-          ...(result.invoiceRef ? { invoiceRef: result.invoiceRef } : {}),
-          ...(result.paymentId ? { paymentId: result.paymentId } : {}),
-          ...(result.steps ? { steps: result.steps } : {}),
-          ...(result.failedStep ? { failedStep: result.failedStep } : {}),
-          ...(typeof result.validated === "boolean"
-            ? { validated: result.validated }
-            : {}),
-          ...(status === "failed" || result.error
-            ? { error: result.error ?? "Error desconocido" }
-            : {}),
-        };
-
-        // Trazabilidad; si falla el update no afecta al cobro.
-        fsUpdateOrderDolibarrSync(order.id, meta).catch(() => {});
-
-        if (status === "failed") {
-          console.error("[dolibarr-sync] Venta no sincronizada:", result.error);
-        } else if (status !== "fully_paid" && status !== "skipped") {
-          console.warn(
-            `[dolibarr-sync] Sincronización parcial (${status}):`,
-            result.error ?? "sin detalle"
-          );
-        }
-      })().catch((err) => {
-        console.error("[dolibarr-sync] Error inesperado:", err);
+      // 1. La venta y su evento de integración se guardan en el mismo batch.
+      //    Si el ERP está caído, el evento queda en la outbox y se reintenta.
+      const event = buildSaleCompletedEvent({
+        order,
+        paymentMethod,
+        tipAmount,
+        taxRate,
+        menu,
+        restaurant: restaurantConfig,
       });
+
+      await fsCloseOrderAndRecord(
+        order,
+        paymentMethod,
+        taxRate,
+        tipAmount,
+        event
+      );
+
+      // 2. Disparo best-effort del procesador para baja latencia.
+      //    El cron de Linux retoma cualquier evento pendiente.
+      flushOutboxInBackground(order.restaurantId, [event.id]);
     },
-    [restaurantConfig]
+    [restaurantConfig, menu]
   );
 
   const value = useMemo<FirestoreContextType>(

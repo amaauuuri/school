@@ -1,3 +1,5 @@
+import type { EmployeePosition } from "./integrations/aureus/types";
+
 // ─── Existing operational types ──────────────────────────────────────────────
 
 export type TableStatus = "disponible" | "ocupada" | "por_pagar";
@@ -5,6 +7,15 @@ export type TableStatus = "disponible" | "ocupada" | "por_pagar";
 export type MenuCategory = "alimentos" | "bebidas" | "postres";
 
 export type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
+
+export interface RecipeLine {
+  /** SKU del insumo en AureusERP (si aplica). */
+  sku?: string;
+  /** external_id del producto/insumo en AureusERP. */
+  productExternalId?: string;
+  quantity: number;
+  description?: string;
+}
 
 export interface MenuItem {
   id: string;
@@ -14,8 +25,12 @@ export interface MenuItem {
   category: string;
   available: boolean;
   image?: string;
-  /** ID del producto equivalente en Dolibarr (0/undefined = sin movimiento de stock) */
-  dolibarrProductId?: number;
+  /** ID del producto equivalente en AureusERP. */
+  aureusProductId?: number;
+  /** SKU del producto en AureusERP. */
+  sku?: string;
+  /** Receta/BOM: insumos que se descuentan por unidad vendida. */
+  recipe?: RecipeLine[];
 }
 
 export interface OrderLine {
@@ -42,6 +57,7 @@ export interface RestaurantConfig {
   email: string;
   tableCount: number;
   taxRate: number;
+  branchId?: string;
 }
 
 export interface DailyReport {
@@ -70,40 +86,24 @@ export interface OrderItem {
   cantidad: number;
   precioUnitario: number;
   notas?: string;
-  /** Copiado desde MenuItem para enviarlo al ERP */
-  dolibarrProductId?: number;
+  /** SKU del producto en AureusERP (copiado desde MenuItem). */
+  sku?: string;
 }
 
-export type DolibarrSyncStatus =
-  | "pending"
+export type AureusSyncStatus =
+  | "queued"
+  | "processing"
   | "synced"
   | "failed"
-  | "skipped"
-  | "synced_order_only"
-  | "invoiced"
-  | "fully_paid";
+  | "dead";
 
-export interface DolibarrSyncSteps {
-  order: boolean;
-  lines: boolean;
-  orderValidated: boolean;
-  invoice: boolean;
-  invoiceValidated: boolean;
-  payment: boolean;
-  orderClosed?: boolean;
-}
-
-/** Estado de la sincronización de una venta con Dolibarr. */
-export interface DolibarrSyncMeta {
-  status: DolibarrSyncStatus;
-  refExt?: string;
-  orderId?: number;
-  invoiceId?: number;
-  invoiceRef?: string;
-  paymentId?: number;
-  steps?: DolibarrSyncSteps;
-  failedStep?: string;
-  validated?: boolean;
+/** Estado de la sincronización de una venta con AureusERP. */
+export interface AureusSyncMeta {
+  status: AureusSyncStatus;
+  eventId: string;
+  orderId?: number | string;
+  invoiceId?: number | string;
+  invoiceNumber?: string;
   syncedAt?: string;
   error?: string;
 }
@@ -123,7 +123,7 @@ export interface GlobalOrder {
   poolStaff: string; // uid of the waiter who took the order
   poolStaffName?: string;
   paymentMethod?: PaymentMethod;
-  dolibarrSync?: DolibarrSyncMeta;
+  aureusSync?: AureusSyncMeta;
 }
 
 /**
@@ -135,11 +135,17 @@ export interface SaleRecord {
   restaurantId: string;
   mesaNumero: number;
   items: OrderItem[];
+  /** Subtotal antes de impuestos (compatibilidad con reportes existentes). */
   totalAmount: number;
+  subtotal?: number;
+  tax?: number;
+  tip?: number;
+  total?: number;
   paymentMethod: PaymentMethod;
   closedAt: string;
   poolStaff: string;
   poolStaffName?: string;
+  aureusEventId?: string;
 }
 
 /**
@@ -154,6 +160,26 @@ export interface RestaurantDoc {
   email: string;
   tableCount: number;
   taxRate: number;
+  branchId?: string;
   duenoUid: string;
   createdAt: string;
+}
+
+/**
+ * `staff_shifts/{staffUid}_{YYYY-MM-DD}`
+ * Turno diario del empleado; alimenta asistencias/horas en AureusERP.
+ */
+export interface StaffShift {
+  id: string;
+  restaurantId: string;
+  staffUid: string;
+  staffName: string;
+  branchId: string;
+  position?: EmployeePosition;
+  startedAt: string;
+  endedAt?: string;
+  hours?: number;
+  status: "open" | "closed";
+  createdAt: string;
+  updatedAt?: string;
 }
