@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>formulario con Firebase</title>
+</head>
+<body style="background-color: black; color: white; font-family: sans-serif;">
+
+    <form id="miFormulario">
+        <div>
+            <label>Nombre:</label><br>
+            <input type="text" id="nombre" placeholder="Escribe tu nombre" required>
+        </div>
+        <br>
+
+        <div>
+            <label>Carrera:</label><br>
+            <input type="text" id="carrera" placeholder="Escribe tu carrera" required>
+        </div>
+        <br>
+
+        <div>
+            <label>Numero de control:</label><br>
+            <input type="text" id="control" placeholder="tu numero"  required>
+        </div>
+        <br>
+
+        <div>
+            <label>Conferencia:</label><br>
+            <select id="conferencia" required>
+                <option value="">Seleccione una opcion</option>
+                <option value="Conferencia 1">Conferencia1</option>
+                <option value="Conferencia 2">Conferencia2</option>
+                <option value="Conferencia 3">Conferencia3</option>
+            </select>
+        </div>
+        <br>
+
+        <div>
+            <input type="radio" name="asistencia" value="Sí" id="si" checked>
+            <label for="si">Sí</label>
+        </div>
+        
+        <div>
+            <input type="radio" name="asistencia" value="No" id="no">
+            <label for="no">No</label>
+        </div>
+        <br>
+
+        <button type="submit" style="color: green;">Enviar</button>
+    </form>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // configuracion de Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyCvuzAUU2o1GKawiWdTCJzQHeiIObneIv8",
+            authDomain: "programacion-2-c310f.firebaseapp.com",
+            projectId: "programacion-2-c310f",
+            storageBucket: "programacion-2-c310f.firebasestorage.app",
+            messagingSenderId: "504834315949",
+            appId: "1:504834315949:web:5600a79e1a37dcdc0b5824",
+            measurementId: "G-GWM7YVJKQP"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+       const formulario = document.getElementById("miFormulario");
+
+        formulario.addEventListener("submit", async (e) => {
+            e.preventDefault(); 
+
+            // aqui se obtienen los valores   
+            const nombre = document.getElementById("nombre").value;
+            const carrera = document.getElementById("carrera").value;
+            const control = document.getElementById("control").value;
+            const conferencia = document.getElementById("conferencia").value;
+            const asistencia = document.querySelector('input[name="asistencia"]:checked').value;
+
+            try {
+                // Guardar documento en la colección 'asistentes'
+                const docRef = await addDoc(collection(db, "asistentes"), {
+                    nombre: nombre,
+                    carrera: carrera,
+                    numero_control: control,
+                    conferencia: conferencia,
+                    asistencia: asistencia,
+                    fecha: new Date()
+                });
+
+                alert("¡Datos guardados con éxito en Firebase!");
+                formulario.reset(); // Limpia los campos
+
+            } catch (error) {
+                console.error("Error al guardar en Firebase: ", error);
+                alert("Error al guardar los datos.");
+            }
+        });
+    </script>
+
+</body>
+</html>
