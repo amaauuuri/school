@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Justificación del cambio de ERP - Servitotal</title>
+<style>
+@page { size: A4; margin: 2cm 1.8cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: "DejaVu Sans", Arial, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.5;
+  color: #1f2937;
+  margin: 0;
+  padding: 0 1.8cm;
+}
+h1, h2, h3, h4 { color: #9a3412; page-break-after: avoid; }
+h1 { font-size: 20pt; border-bottom: 3px solid #e85d04; padding-bottom: 6px; margin-top: 22px; }
+h2 { font-size: 14.5pt; margin-top: 18px; }
+h3 { font-size: 12pt; margin-top: 14px; }
+p { margin: 6px 0; text-align: justify; }
+ul, ol { margin: 6px 0 10px 22px; }
+li { margin: 3px 0; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 14px;
+  font-size: 8.4pt;
+  page-break-inside: auto;
+}
+th, td { border: 1px solid #cbd5e1; padding: 3px 5px; vertical-align: top; text-align: left; overflow-wrap: break-word; }
+tr { page-break-inside: avoid; }
+th { background: #fff1e6; color: #7c2d12; text-align: left; }
+tr:nth-child(even) td { background: #f8fafc; }
+code {
+  font-family: "DejaVu Sans Mono", Consolas, monospace;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 9pt;
+}
+pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 8.6pt;
+  line-height: 1.35;
+  page-break-inside: avoid;
+}
+pre code { background: transparent; color: inherit; padding: 0; }
+blockquote {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid #e85d04;
+  background: #fff7ed;
+  color: #7c2d12;
+}
+.pb { page-break-before: always; break-before: page; margin: 0; padding: 0; font-size: 1px; line-height: 1px; }
+.page-break { display: none; }
+.cover { text-align: center; padding-top: 60px; }
+.cover-brand { font-size: 13pt; letter-spacing: 6px; color: #e85d04; font-weight: bold; }
+.cover-title { font-size: 26pt; color: #7c2d12; border: none; margin: 18px 0 8px; }
+.cover-subtitle { font-size: 14pt; color: #334155; border: none; margin: 0 0 28px; }
+.cover-course { font-size: 12pt; font-weight: bold; color: #9a3412; margin: 18px 0 4px; }
+.cover-institution { font-size: 11pt; color: #334155; margin: 0 0 30px; }
+.cover-meta { margin-top: 24px; font-size: 10.5pt; color: #334155; line-height: 1.8; }
+.cover-meta p { margin: 2px 0; text-align: center; overflow-wrap: anywhere; }
+.doc-footer { margin-top: 30px; text-align: center; font-size: 9pt; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="cover-brand">SERVITOTAL</div>
+  <h1 class="cover-title">Justificación del cambio de ERP</h1>
+  <h2 class="cover-subtitle">De Oracle NetSuite a AureusERP</h2>
+  <p class="cover-course">Negocios Electrónicos II</p>
+  <p class="cover-institution">Instituto Tecnológico de Puebla</p>
+  <div class="cover-meta">
+    <p><strong>Equipo:</strong> Equipo 4</p>
+    <p><strong>Integrantes:</strong> Alejandro Flores (UX/Producto) · Amauri Garcia (Arquitectura/Desarrollo)</p>
+    <p><strong>Fecha:</strong> diciembre de 2026</p>
+    <p><strong>Documento:</strong> Justificación del cambio de ERP</p>
+    <p><strong>Repositorio:</strong> https://github.com/amaauuuri/school/tree/main/Negocios%20Electronicos%20I/Servitotal</p>
+  </div>
+</div>
+
+<p class="pb">&nbsp;</p>
+<h1>Justificación del cambio de ERP</h1>
+<h2>1. Propósito</h2>
+<p>El presente documento deja constancia de la justificación técnica y académica del cambio de sistema de gestión empresarial (ERP) para el proyecto Servitotal: de Oracle NetSuite a AureusERP. Se explican los antecedentes de la decisión, los criterios utilizados, la comparación de alternativas, la decisión final y la evidencia de la implementación.</p>
+<h2>2. Antecedentes</h2>
+<p>En la primera versión del planteamiento se consideró Oracle NetSuite como ERP del proyecto. Durante el análisis se identificaron limitaciones para el alcance académico y para el modelo de negocio propuesto:</p>
+<ul>
+<li>Es una solución comercial con costo elevado.</li>
+<li>Su licenciamiento y sus módulos dependen de un proveedor.</li>
+<li>Buena parte de la configuración y de los datos queda en una plataforma cerrada.</li>
+<li>El proyecto requiere control sobre la instalación, la configuración y los datos para la demostración.</li>
+</ul>
+<p>Por esta razón se evaluaron alternativas de código abierto que pudieran instalarse en un servidor propio. La opción seleccionada fue <strong>AureusERP</strong>, por los siguientes motivos:</p>
+<ul>
+<li>Cuenta con licencia MIT, que permite uso, modificación y distribución.</li>
+<li>Se puede instalar en un servidor propio, sin depender de un proveedor externo.</li>
+<li>Está construido con tecnologías modernas y documentadas, y usa una base de datos MySQL.</li>
+<li>Incluye módulos de ERP para productos, ventas, facturación, pagos, empleados, asistencias, inventario y contabilidad.</li>
+<li>Se desplegó en un servidor virtual de AWS Lightsail.</li>
+<li>Expone servicios web que permiten conectarlo con la plataforma Servitotal.</li>
+</ul>
+<h2>3. Criterios de evaluación</h2>
+<table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Qué se valoró</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Costo y licenciamiento</td>
+<td>Que el ERP no implicara costos de licencia incompatibles con el alcance académico</td>
+</tr>
+<tr>
+<td>Propiedad y control</td>
+<td>Que el código, la configuración y los datos pudieran residir en infraestructura propia</td>
+</tr>
+<tr>
+<td>Cobertura funcional</td>
+<td>Que incluyera los módulos necesarios: productos, ventas, facturas, pagos, empleados, asistencias e inventario</td>
+</tr>
+<tr>
+<td>Compatibilidad técnica</td>
+<td>Que se integrara con la plataforma mediante servicios web y una base de datos conocida</td>
+</tr>
+<tr>
+<td>Escalabilidad y mantenimiento</td>
+<td>Que pudiera crecer y mantenerse con tecnologías documentadas</td>
+</tr>
+</tbody>
+</table>
+<h2>4. Comparación de alternativas</h2>
+<table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Oracle NetSuite</th>
+<th>AureusERP</th>
+<th>Motivo de la decisión</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Costo y licenciamiento</td>
+<td>Solución comercial con costo elevado</td>
+<td>Código abierto con licencia MIT</td>
+<td>AureusERP se adapta mejor al presupuesto académico</td>
+</tr>
+<tr>
+<td>Propiedad y control</td>
+<td>Plataforma del proveedor</td>
+<td>Instalación en servidor propio</td>
+<td>Permite controlar la configuración y los datos</td>
+</tr>
+<tr>
+<td>Cobertura funcional</td>
+<td>Amplia, orientada a empresas</td>
+<td>Módulos suficientes para el proyecto</td>
+<td>Cubre las operaciones del restaurante</td>
+</tr>
+<tr>
+<td>Compatibilidad técnica</td>
+<td>Integración sujeta al proveedor</td>
+<td>Servicios web y MySQL</td>
+<td>Facilita la conexión con Servitotal</td>
+</tr>
+<tr>
+<td>Escalabilidad y mantenimiento</td>
+<td>Depende del proveedor</td>
+<td>Tecnologías documentadas y comunidad de código abierto</td>
+<td>Mayor margen de ajuste y aprendizaje</td>
+</tr>
+</tbody>
+</table>
+<h2>5. Decisión</h2>
+<p>Se decidió adoptar <strong>AureusERP</strong> como ERP del proyecto y retirar a Oracle NetSuite del planteamiento. La decisión se apoya en que AureusERP cumple los criterios de costo, control, cobertura funcional y compatibilidad técnica, y en que permite demostrar la integración de forma completa.</p>
+<p>La conexión entre Servitotal y AureusERP se implementó con los siguientes elementos:</p>
+<ul>
+<li>Cola de envíos en la base del sitio para no perder las operaciones si el ERP no responde.</li>
+<li>Tarea programada en el servidor para procesar los envíos pendientes.</li>
+<li>Claves únicas para evitar ventas, facturas o pagos duplicados.</li>
+<li>Clave de acceso entre el servidor del sitio y el ERP.</li>
+<li>Reintentos automáticos y registro de errores definitivos.</li>
+<li>Registros de auditoría para revisar lo enviado y lo recibido.</li>
+<li>Módulos de empleados, turnos, asistencias e inventario.</li>
+</ul>
+<h2>6. Evidencia de la implementación</h2>
+<table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Evidencia</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Puesta en marcha</td>
+<td>AureusERP instalado y funcionando en AWS Lightsail</td>
+</tr>
+<tr>
+<td>Catálogo</td>
+<td>Servicios de conexión para productos</td>
+</tr>
+<tr>
+<td>Ventas</td>
+<td>Servicios de conexión para órdenes de venta</td>
+</tr>
+<tr>
+<td>Facturación y pagos</td>
+<td>Servicios de conexión para facturas y pagos</td>
+</tr>
+<tr>
+<td>Empleados</td>
+<td>Servicios de conexión para empleados</td>
+</tr>
+<tr>
+<td>Inventario</td>
+<td>Servicios de conexión para inventario</td>
+</tr>
+<tr>
+<td>Estado del sistema</td>
+<td>Revisión de estado del ERP</td>
+</tr>
+<tr>
+<td>Flujo completo</td>
+<td>Orden en Servitotal → orden de venta en el ERP → factura → pago → inventario</td>
+</tr>
+<tr>
+<td>Seguridad</td>
+<td>Credenciales protegidas fuera del repositorio</td>
+</tr>
+</tbody>
+</table>
+<h2>7. Conclusión</h2>
+<p>El cambio de Oracle NetSuite a AureusERP permite cumplir el objetivo del proyecto con mayor control técnico y menores costos. AureusERP cubre las operaciones del restaurante, se integra con Servitotal mediante servicios web y deja evidencia verificable del flujo completo de una venta: orden, factura, pago e inventario. La decisión responde a criterios académicos y de negocio, y deja una base escalable para futuras etapas del proyecto.</p>
+<div class="doc-footer">Justificación del cambio de ERP · Servitotal · Negocios Electrónicos II · Instituto Tecnológico de Puebla · 2026</div>
+</body>
+</html>

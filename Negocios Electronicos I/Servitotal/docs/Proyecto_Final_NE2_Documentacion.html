@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Servitotal + AureusERP - Documentación del proyecto final</title>
+<style>
+@page { size: A4; margin: 2cm 1.8cm; }
+* { box-sizing: border-box; }
+body {
+  font-family: "DejaVu Sans", Arial, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.5;
+  color: #1f2937;
+  margin: 0;
+  padding: 0 1.8cm;
+}
+h1, h2, h3, h4 { color: #9a3412; page-break-after: avoid; }
+h1 { font-size: 20pt; border-bottom: 3px solid #e85d04; padding-bottom: 6px; margin-top: 22px; }
+h2 { font-size: 14.5pt; margin-top: 18px; }
+h3 { font-size: 12pt; margin-top: 14px; }
+p { margin: 6px 0; text-align: justify; }
+ul, ol { margin: 6px 0 10px 22px; }
+li { margin: 3px 0; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 14px;
+  font-size: 8.4pt;
+  page-break-inside: auto;
+}
+th, td { border: 1px solid #cbd5e1; padding: 3px 5px; vertical-align: top; text-align: left; overflow-wrap: break-word; }
+tr { page-break-inside: avoid; }
+th { background: #fff1e6; color: #7c2d12; text-align: left; }
+tr:nth-child(even) td { background: #f8fafc; }
+code {
+  font-family: "DejaVu Sans Mono", Consolas, monospace;
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 9pt;
+}
+pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 8.6pt;
+  line-height: 1.35;
+  page-break-inside: avoid;
+}
+pre code { background: transparent; color: inherit; padding: 0; }
+blockquote {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid #e85d04;
+  background: #fff7ed;
+  color: #7c2d12;
+}
+.pb { page-break-before: always; break-before: page; margin: 0; padding: 0; font-size: 1px; line-height: 1px; }
+.page-break { display: none; }
+.cover { text-align: center; padding-top: 60px; }
+.cover-brand { font-size: 13pt; letter-spacing: 6px; color: #e85d04; font-weight: bold; }
+.cover-title { font-size: 26pt; color: #7c2d12; border: none; margin: 18px 0 8px; }
+.cover-subtitle { font-size: 14pt; color: #334155; border: none; margin: 0 0 28px; }
+.cover-course { font-size: 12pt; font-weight: bold; color: #9a3412; margin: 18px 0 4px; }
+.cover-institution { font-size: 11pt; color: #334155; margin: 0 0 30px; }
+.cover-meta { margin-top: 24px; font-size: 10.5pt; color: #334155; line-height: 1.8; }
+.cover-meta p { margin: 2px 0; text-align: center; overflow-wrap: anywhere; }
+.doc-footer { margin-top: 30px; text-align: center; font-size: 9pt; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <div class="cover-brand">SERVITOTAL</div>
+  <h1 class="cover-title">Manual de usuario y documentación del proyecto final</h1>
+  <h2 class="cover-subtitle">Plataforma web de gestión de restaurantes + ERP AureusERP</h2>
+  <p class="cover-course">Negocios Electrónicos II</p>
+  <p class="cover-institution">Instituto Tecnológico de Puebla</p>
+  <div class="cover-meta">
+    <p><strong>Equipo:</strong> Equipo 4</p>
+    <p><strong>Integrantes:</strong> Alejandro Flores (UX/Producto) · Amauri Garcia (Arquitectura/Desarrollo)</p>
+    <p><strong>Fecha:</strong> diciembre de 2026</p>
+    <p><strong>Sitio web:</strong> https://servitotal.expando.mx</p>
+    <p><strong>ERP:</strong> https://losportales-erp.expando.mx</p>
+    <p><strong>Repositorio:</strong> https://github.com/amaauuuri/school/tree/main/Negocios%20Electronicos%20I/Servitotal</p>
+  </div>
+</div>
+
+<p class="pb">&nbsp;</p>
+<h1>Ficha del proyecto</h1>
+<table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Detalle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nombre del negocio electrónico</td>
+<td>Servitotal</td>
+</tr>
+<tr>
+<td>Giro</td>
+<td>Software por suscripción para restaurantes y franquicias</td>
+</tr>
+<tr>
+<td>Sitio web</td>
+<td>https://servitotal.expando.mx</td>
+</tr>
+<tr>
+<td>ERP</td>
+<td>AureusERP (sistema de gestión empresarial)</td>
+</tr>
+<tr>
+<td>URL del ERP</td>
+<td>https://losportales-erp.expando.mx</td>
+</tr>
+<tr>
+<td>Repositorio GitHub</td>
+<td>https://github.com/amaauuuri/school/tree/main/Negocios%20Electronicos%20I/Servitotal</td>
+</tr>
+<tr>
+<td>Base de datos del sitio</td>
+<td>Firebase</td>
+</tr>
+<tr>
+<td>Base de datos del ERP</td>
+<td>MySQL</td>
+</tr>
+<tr>
+<td>Servidores</td>
+<td>Hostinger (sitio web) y AWS Lightsail (ERP)</td>
+</tr>
+<tr>
+<td>Inicio de sesión</td>
+<td>Firebase (correo/contraseña y Google)</td>
+</tr>
+<tr>
+<td>Cobro de suscripción</td>
+<td>Stripe (modo de prueba para la demo)</td>
+</tr>
+<tr>
+<td>Correos</td>
+<td>Resend</td>
+</tr>
+<tr>
+<td>Conexión con el ERP</td>
+<td>Automática: ventas, productos, empleados, asistencias e inventario</td>
+</tr>
+<tr>
+<td>Moneda</td>
+<td>MXN</td>
+</tr>
+<tr>
+<td>Impuesto</td>
+<td>IVA 16 %</td>
+</tr>
+<tr>
+<td>Materia</td>
+<td>Negocios Electrónicos II</td>
+</tr>
+<tr>
+<td>Institución</td>
+<td>Instituto Tecnológico de Puebla</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Nota sobre datos sensibles:</strong> Este documento no incluye contraseñas, claves de acceso, llaves privadas ni credenciales reales. Los datos de demostración se configuran directamente en el servidor al momento de la presentación.</p>
+</blockquote>
+<h1>Índice</h1>
+<table>
+<thead>
+<tr>
+<th>Contenido</th>
+<th>Contenido</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Propósito y alcance del manual</td>
+<td>8. Flujo completo de una venta</td>
+</tr>
+<tr>
+<td>2. Requisitos, roles y alcance</td>
+<td>9. Cómo se actualizan los datos</td>
+</tr>
+<tr>
+<td>3. Planes y suscripción</td>
+<td>10. Seguridad y accesos</td>
+</tr>
+<tr>
+<td>4. Cómo está organizado el sistema</td>
+<td>11. Cómo se envían los datos al ERP</td>
+</tr>
+<tr>
+<td>5. El ERP AureusERP</td>
+<td>12. Operación y mantenimiento</td>
+</tr>
+<tr>
+<td>6. Manual de usuario: Servitotal</td>
+<td>13. Estado final y siguientes pasos</td>
+</tr>
+<tr>
+<td>7. Manual de usuario: AureusERP</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>La <strong>justificación del cambio de ERP</strong> se entrega en el documento independiente <strong>Justificacion_Cambio_ERP.pdf</strong>.</p>
+</blockquote>
+<h1>1. Propósito y alcance del manual</h1>
+<p>Este documento explica cómo usar Servitotal y su conexión con AureusERP. La presentación digital que acompaña al proyecto muestra el problema, la propuesta de valor, la arquitectura general y las capturas de pantalla del sistema. Por esa razón, este manual se concentra en los pasos de operación, la configuración, la seguridad y la forma en que los datos viajan entre el sitio web y el ERP.</p>
+<p>El manual está dirigido a:</p>
+<ul>
+<li>Dueños y administradores de restaurantes.</li>
+<li>Personal de operación: meseros, cajeros y cocina.</li>
+<li>Responsables de la administración del ERP.</li>
+</ul>
+<h1>2. Requisitos, roles y alcance</h1>
+<h2>2.1 Requisitos</h2>
+<ul>
+<li>Un navegador actualizado: Chrome, Edge, Firefox o Safari.</li>
+<li>Conexión a internet.</li>
+<li>Una cuenta de administrador con el correo verificado.</li>
+<li>Acceso al panel de AureusERP.</li>
+<li>Para la demostración de pagos: Stripe en modo de prueba y la tarjeta 4242 4242 4242 4242.</li>
+</ul>
+<h2>2.2 Roles</h2>
+<table>
+<thead>
+<tr>
+<th>Rol</th>
+<th>Acceso</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Administrador</td>
+<td>Configuración, menú, personal, reportes, integración y operación</td>
+</tr>
+<tr>
+<td>Personal</td>
+<td>Mesas, órdenes, caja y asistencia</td>
+</tr>
+<tr>
+<td>ERP</td>
+<td>Administración empresarial: ventas, facturas, pagos, empleados e inventario</td>
+</tr>
+</tbody>
+</table>
+<h2>2.3 Alcance del manual</h2>
+<p>El manual documenta la operación completa: registro, suscripción, configuración del restaurante, menú, personal, asistencias, mesas, caja, reportes, conexión con el ERP, seguridad y mantenimiento. Las capturas visuales de cada pantalla se encuentran en la presentación digital adjunta.</p>
+<h1>3. Planes y suscripción</h1>
+<h2>3.1 Planes disponibles</h2>
+<table>
+<thead>
+<tr>
+<th>Plan</th>
+<th style="text-align: right;">Precio mensual</th>
+<th style="text-align: right;">Mesas incluidas</th>
+<th>Enfoque</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starter</td>
+<td style="text-align: right;">$499 MXN</td>
+<td style="text-align: right;">8</td>
+<td>Cafeterías y restaurantes pequeños</td>
+</tr>
+<tr>
+<td>Pro</td>
+<td style="text-align: right;">$899 MXN</td>
+<td style="text-align: right;">25</td>
+<td>Restaurantes con varios meseros</td>
+</tr>
+<tr>
+<td>Enterprise</td>
+<td style="text-align: right;">$1,499 MXN</td>
+<td style="text-align: right;">50</td>
+<td>Operaciones de alto volumen y franquicias</td>
+</tr>
+</tbody>
+</table>
+<h2>3.2 Flujo de suscripción</h2>
+<ol>
+<li>El administrador verifica su correo.</li>
+<li>Elige un plan en la página de servicios.</li>
+<li>Stripe procesa el pago.</li>
+<li>El sistema verifica con Stripe que el pago se completó y que corresponde al usuario.</li>
+<li>El plan se activa en la cuenta del restaurante.</li>
+<li>Se envía un correo de bienvenida.</li>
+</ol>
+<p>El paso a paso operativo del pago se explica en la sección 6.3.</p>
+<h1>4. Cómo está organizado el sistema</h1>
+<h2>4.1 Partes del sistema</h2>
+<table>
+<thead>
+<tr>
+<th>Parte</th>
+<th>Para qué sirve</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Página web del restaurante</td>
+<td>Interfaz para dueños y personal: mesas, menú, caja, personal y reportes</td>
+</tr>
+<tr>
+<td>Inicio de sesión</td>
+<td>Identifica al usuario y separa los permisos de administrador y personal</td>
+</tr>
+<tr>
+<td>Base de datos del sitio</td>
+<td>Guarda el menú, las órdenes, las ventas, el personal y los turnos</td>
+</tr>
+<tr>
+<td>Servicios internos del sitio</td>
+<td>Procesan pagos, activación de planes, mensajes de contacto y envío de datos al ERP</td>
+</tr>
+<tr>
+<td>Cola de envíos pendientes</td>
+<td>Guarda los datos que deben enviarse al ERP y evita que se pierdan</td>
+</tr>
+<tr>
+<td>Tarea programada</td>
+<td>Revisa cada minuto si hay envíos pendientes para el ERP</td>
+</tr>
+<tr>
+<td>AureusERP</td>
+<td>Administra productos, ventas, facturas, pagos, empleados e inventario</td>
+</tr>
+<tr>
+<td>Stripe</td>
+<td>Cobra la suscripción mensual</td>
+</tr>
+<tr>
+<td>Resend</td>
+<td>Envía correos de bienvenida, reportes y mensajes de contacto</td>
+</tr>
+</tbody>
+</table>
+<h2>4.2 Tecnologías utilizadas</h2>
+<ul>
+<li><strong>Interfaz web:</strong> página moderna que funciona en el navegador.</li>
+<li><strong>Inicio de sesión y base de datos del sitio:</strong> Firebase.</li>
+<li><strong>ERP:</strong> AureusERP, con panel administrativo incluido.</li>
+<li><strong>Base de datos del ERP:</strong> MySQL.</li>
+<li><strong>Pagos:</strong> Stripe.</li>
+<li><strong>Correos:</strong> Resend.</li>
+<li><strong>Servidores:</strong> Hostinger para el sitio web y AWS Lightsail para el ERP.</li>
+</ul>
+<h2>4.3 Cómo viajan los datos</h2>
+<ol>
+<li>El usuario realiza una operación en el sitio: una venta, un producto, un empleado o una asistencia.</li>
+<li>El sitio guarda la operación en su base de datos.</li>
+<li>Al mismo tiempo, se registra un envío pendiente para el ERP.</li>
+<li>El sitio intenta enviarlo de inmediato.</li>
+<li>Si el ERP no responde, la tarea programada revisa los pendientes cada minuto y los reintenta con esperas cada vez mayores.</li>
+<li>Si el error es definitivo, el envío queda marcado como error y puede reintentarse manualmente desde el panel de integración.</li>
+<li>Cada envío tiene una clave única para que el ERP no duplique ventas, facturas o pagos.</li>
+</ol>
+<h1>5. El ERP AureusERP</h1>
+<p>AureusERP es un sistema de gestión empresarial de código abierto. Para este proyecto se utilizan los siguientes módulos:</p>
+<table>
+<thead>
+<tr>
+<th>Módulo</th>
+<th>Uso en el proyecto</th>
+<th>Dónde se revisa en el ERP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Productos</td>
+<td>Catálogo de platillos, código del producto, precio, categoría y estado</td>
+<td>Productos</td>
+</tr>
+<tr>
+<td>Ventas</td>
+<td>Órdenes de venta con productos, mesero y totales</td>
+<td>Órdenes de venta</td>
+</tr>
+<tr>
+<td>Facturas</td>
+<td>Factura generada a partir de la orden</td>
+<td>Facturas</td>
+</tr>
+<tr>
+<td>Pagos</td>
+<td>Registro y conciliación del pago</td>
+<td>Pagos y detalle de la factura</td>
+</tr>
+<tr>
+<td>Empleados</td>
+<td>Meseros, cocineros, cajeros y administradores</td>
+<td>Empleados</td>
+</tr>
+<tr>
+<td>Asistencias y turnos</td>
+<td>Entradas, salidas y horas trabajadas</td>
+<td>Turnos y asistencias</td>
+</tr>
+<tr>
+<td>Inventario</td>
+<td>Existencias por producto y sucursal</td>
+<td>Inventario</td>
+</tr>
+<tr>
+<td>Contabilidad</td>
+<td>Impuestos, cuentas de caja/banco y términos de pago</td>
+<td>Impuestos y cuentas</td>
+</tr>
+<tr>
+<td>Contactos</td>
+<td>Cliente general del restaurante y empresa</td>
+<td>Contactos</td>
+</tr>
+</tbody>
+</table>
+<h2>5.1 Productos</h2>
+<p>Servitotal envía al ERP:</p>
+<ul>
+<li>El nombre y la descripción del platillo.</li>
+<li>El código del producto .</li>
+<li>El precio y la categoría.</li>
+<li>La disponibilidad.</li>
+<li>La unidad de medida y la empresa.</li>
+</ul>
+<p>El ERP crea el producto si no existe o actualiza sus datos si ya existe. Así queda listo para venderse y, si aplica, para descontar inventario.</p>
+<h2>5.2 Ventas</h2>
+<p>Cada venta cerrada en Servitotal genera una orden de venta en el ERP con:</p>
+<ul>
+<li>El cliente o empresa de la sucursal.</li>
+<li>La fecha de la venta.</li>
+<li>Los productos, cantidades y precios.</li>
+<li>El mesero en la nota de la orden.</li>
+<li>El IVA del 16 %.</li>
+<li>La propina como una línea separada.</li>
+</ul>
+<h2>5.3 Facturas</h2>
+<p>El ERP crea la factura a partir de la orden y la contabiliza. Si la configuración contable impide crear la factura, la venta queda registrada y el panel de integración muestra el aviso correspondiente.</p>
+<h2>5.4 Pagos</h2>
+<p>Cuando la venta ya fue cobrada en el punto de venta, el ERP registra el pago automáticamente:</p>
+<ul>
+<li>Efectivo: se registra en la cuenta de caja.</li>
+<li>Tarjeta o transferencia: se registra en la cuenta de banco.</li>
+</ul>
+<p>La factura queda como pagada y sin saldo pendiente.</p>
+<h2>5.5 Empleados</h2>
+<p>Servitotal sincroniza con el ERP:</p>
+<ul>
+<li>Nombre, correo y teléfono.</li>
+<li>Puesto: mesero, cocinero, cajero, administrador u otro.</li>
+<li>Sucursal.</li>
+<li>Estado activo o inactivo.</li>
+</ul>
+<h2>5.6 Asistencias y turnos</h2>
+<p>Cuando el empleado registra su entrada o salida en Servitotal:</p>
+<ul>
+<li>Se crea o actualiza el turno del día.</li>
+<li>Se calculan las horas trabajadas.</li>
+<li>El turno y la asistencia se envían al ERP.</li>
+</ul>
+<h2>5.7 Inventario</h2>
+<p>El ERP guarda las existencias por producto y sucursal. Servitotal puede consultar esas existencias y, si el bloqueo por inventario está activado, marcar un platillo como agotado. Las ventas descuentan existencias de los productos que se controlan en inventario.</p>
+<h2>5.8 Revisión del estado del ERP</h2>
+<p>El ERP tiene una pantalla de revisión que muestra:</p>
+<ul>
+<li>Si la base de datos responde.</li>
+<li>Qué tablas necesarias existen.</li>
+<li>Si están configurados la empresa, las categorías, las unidades, los términos de pago, las cuentas y los impuestos.</li>
+<li>Cuántos productos, empleados, ventas y facturas hay.</li>
+<li>Las últimas ventas registradas.</li>
+<li>Avisos de configuración faltante.</li>
+</ul>
+<h1>6. Manual de usuario: Servitotal</h1>
+<h2>6.1 Registro y verificación de correo</h2>
+<ol>
+<li>Entrar a https://servitotal.expando.mx/registro.</li>
+<li>Capturar nombre, nombre del restaurante, correo, teléfono y contraseña.</li>
+<li>Crear la cuenta.</li>
+<li>Revisar el correo de verificación enviado por Firebase.</li>
+<li>Verificar el correo.</li>
+<li>Iniciar sesión.</li>
+</ol>
+<blockquote>
+<p><strong>Nota:</strong> El administrador debe verificar su correo antes de contratar el plan. El personal creado por el administrador puede iniciar sesión con el correo y la contraseña asignados.</p>
+</blockquote>
+<h2>6.2 Inicio de sesión</h2>
+<ol>
+<li>Entrar a la página de inicio de sesión.</li>
+<li>Capturar correo electrónico y contraseña, o usar el botón de Google.</li>
+<li>El sistema redirige según el rol:<ul>
+<li>Administrador: panel administrativo.</li>
+<li>Personal: mapa de mesas.</li>
+</ul>
+</li>
+</ol>
+<blockquote>
+<p><strong>Importante:</strong> El inicio de sesión por teléfono se retiró. Usar correo electrónico.</p>
+</blockquote>
+<h2>6.3 Planes y pago con Stripe</h2>
+<ol>
+<li>Ir a la página de servicios.</li>
+<li>Elegir Starter, Pro o Enterprise.</li>
+<li>Si no hay sesión, el sistema lleva al registro.</li>
+<li>Stripe abre la pasarela de pago.</li>
+<li>Usar la tarjeta de prueba:
+   - Número: 4242 4242 4242 4242.
+   - Fecha: cualquier fecha futura.
+   - CVC: cualquier valor de 3 dígitos.</li>
+<li>Al completar el pago, Stripe regresa a la página de confirmación.</li>
+<li>El sistema verifica con Stripe que el pago se completó y que corresponde al usuario.</li>
+<li>El plan se activa y se envía el correo de bienvenida.</li>
+</ol>
+<blockquote>
+<p><strong>Seguridad:</strong> La página de confirmación no confía en el plan que aparece en la dirección. La activación se valida directamente con Stripe.</p>
+</blockquote>
+<h2>6.4 Configuración del restaurante</h2>
+<p>En <strong>Panel admin &gt; Configuración</strong> se puede cambiar:</p>
+<ul>
+<li>Nombre del restaurante.</li>
+<li>Dirección.</li>
+<li>Teléfono.</li>
+<li>Correo de contacto.</li>
+<li>Número de mesas permitido por el plan.</li>
+<li>IVA fijo del 16 %.</li>
+<li>Código QR del menú digital.</li>
+<li>Estado de la conexión con AureusERP.</li>
+</ul>
+<h2>6.5 Gestión de menú</h2>
+<p>En <strong>Panel admin &gt; Menú</strong>:</p>
+<ol>
+<li>Agregar un platillo con nombre, descripción, precio, categoría, código del producto  y disponibilidad.</li>
+<li>Guardar. El platillo se guarda en la base del sitio y se envía al ERP.</li>
+<li>Editar un platillo.</li>
+<li>Activar o desactivar su disponibilidad.</li>
+<li>Eliminar un platillo.</li>
+<li>Importar un archivo con varios platillos.</li>
+<li>Usar <strong>Enviar menú al ERP</strong> para sincronizar todo el catálogo.</li>
+</ol>
+<p>El estado de la sincronización se muestra en la parte superior del menú y en la tarjeta de integración.</p>
+<h2>6.6 Menú digital público con QR</h2>
+<ol>
+<li>En Configuración, localizar el código QR.</li>
+<li>Escanearlo con un teléfono.</li>
+<li>Se abre el menú digital sin necesidad de iniciar sesión.</li>
+<li>La carta muestra nombre, descripción, precio y categorías.</li>
+<li>Cualquier cambio de menú hecho por el administrador se refleja en la carta pública.</li>
+</ol>
+<h2>6.7 Personal</h2>
+<p>En <strong>Panel admin &gt; Configuración &gt; Personal del Restaurante</strong>:</p>
+<ol>
+<li>Pulsar <strong>Agregar miembro</strong>.</li>
+<li>Capturar nombre, correo, puesto y contraseña.</li>
+<li>El sistema crea la cuenta y la asocia al restaurante.</li>
+<li>El empleado se envía automáticamente al ERP.</li>
+<li>Usar <strong>Sincronizar al ERP</strong> para reenviar todo el personal.</li>
+<li>Revocar acceso a un empleado: se marca como inactivo, se bloquea su acceso y se envía la desactivación al ERP.</li>
+</ol>
+<p>Puestos disponibles: mesero, cocinero, cajero, administrador u otro.</p>
+<h2>6.8 Asistencia y turnos</h2>
+<p>En <strong>Operación &gt; Asistencia</strong>:</p>
+<ol>
+<li>El empleado inicia sesión.</li>
+<li>Pulsa <strong>Registrar entrada</strong>.</li>
+<li>El sistema crea el turno del día.</li>
+<li>Al terminar, pulsa <strong>Registrar salida</strong>.</li>
+<li>Se calculan las horas trabajadas y se envían al ERP.</li>
+</ol>
+<h2>6.9 Mesas y comandas</h2>
+<ol>
+<li>Ir a <strong>Operación &gt; Mesas</strong>.</li>
+<li>El mapa muestra cada mesa con estado: disponible, ocupada o por pagar.</li>
+<li>Seleccionar una mesa.</li>
+<li>Pulsar <strong>Tomar Orden</strong>.</li>
+<li>Agregar platillos desde el menú.</li>
+<li>Ajustar cantidades.</li>
+<li>Pulsar <strong>Enviar a caja</strong>.</li>
+</ol>
+<p>La mesa cambia a <strong>Por pagar</strong> y la comanda queda disponible en Caja.</p>
+<h2>6.10 Caja y cobro</h2>
+<ol>
+<li>Ir a <strong>Operación &gt; Caja</strong>.</li>
+<li>Seleccionar la mesa con cuenta pendiente.</li>
+<li>Revisar subtotal, IVA del 16 % y propina.</li>
+<li>Elegir porcentaje de propina: 0 %, 10 %, 15 % o 20 %.</li>
+<li>Elegir método de pago: efectivo, tarjeta o transferencia.</li>
+<li>Pulsar <strong>Cerrar mesa y cobrar</strong>.</li>
+</ol>
+<p>Resultado:</p>
+<ul>
+<li>La orden se marca como pagada.</li>
+<li>Se guarda la venta en el historial.</li>
+<li>Se registra el envío de la venta al ERP.</li>
+<li>El ERP crea la orden de venta, la factura y el pago, y deja la factura como pagada.</li>
+<li>El inventario se descuenta si el producto se controla en inventario.</li>
+</ul>
+<h2>6.11 Reportes y correo mensual</h2>
+<p>En <strong>Panel admin &gt; Reportes</strong> se muestra:</p>
+<ul>
+<li>Ventas del día.</li>
+<li>Número de comandas.</li>
+<li>Ticket promedio.</li>
+<li>Platillos más vendidos.</li>
+<li>Ventas por hora.</li>
+</ul>
+<p>En <strong>Configuración</strong> se puede enviar el <strong>Reporte Financiero Mensual</strong> al correo del administrador. El reporte incluye ventas, comandas, propinas y platillos más vendidos.</p>
+<h2>6.12 Integración con AureusERP</h2>
+<p>En <strong>Configuración &gt; Integración AureusERP</strong> se muestra:</p>
+<ul>
+<li>Estado de la conexión: Conectado, ERP sin respuesta o Sin configurar.</li>
+<li>Envíos pendientes, reintentos, errores y completados.</li>
+<li>Últimos envíos con su estado y error.</li>
+<li>Revisión del ERP: base de datos, ventas, facturas, productos, empleados y última venta.</li>
+<li>Botones <strong>Probar conexión</strong>, <strong>Procesar cola ahora</strong> y <strong>Reintentar fallidos</strong>.</li>
+</ul>
+<h2>6.13 Contacto y mensajes</h2>
+<p>En la página pública de contacto:</p>
+<ol>
+<li>Capturar nombre, correo, teléfono, restaurante y mensaje.</li>
+<li>Pulsar <strong>Enviar mensaje</strong>.</li>
+<li>El sistema valida los datos, limita los intentos y envía el mensaje por correo a Servitotal.</li>
+<li>El usuario recibe confirmación en pantalla.</li>
+</ol>
+<h2>6.14 Cierre de sesión</h2>
+<p>Desde el menú de usuario, pulsar <strong>Cerrar sesión</strong>. La sesión se cierra y el usuario vuelve a la página pública.</p>
+<h1>7. Manual de usuario: AureusERP</h1>
+<h2>7.1 Acceso al ERP</h2>
+<ol>
+<li>Abrir https://losportales-erp.expando.mx.</li>
+<li>Iniciar sesión con el usuario administrador del ERP.</li>
+<li>Verificar que estén disponibles los módulos de Productos, Ventas, Facturas, Pagos, Empleados e Inventario.</li>
+</ol>
+<h2>7.2 Productos</h2>
+<ol>
+<li>Ir al módulo de Productos.</li>
+<li>Buscar el platillo por nombre, código o código de barras.</li>
+<li>Verificar precio, categoría, unidad de medida y estado.</li>
+<li>Confirmar que los productos enviados desde Servitotal aparecen en el catálogo.</li>
+</ol>
+<h2>7.3 Ventas</h2>
+<ol>
+<li>Ir a Ventas &gt; Órdenes de venta.</li>
+<li>Abrir la venta más reciente.</li>
+<li>Verificar cliente, fecha, productos, mesero en la nota y totales.</li>
+<li>Confirmar que el IVA es del 16 %.</li>
+<li>Confirmar que la propina aparece como una línea separada si aplica.</li>
+</ol>
+<h2>7.4 Facturas</h2>
+<ol>
+<li>Ir a Facturas.</li>
+<li>Abrir la factura vinculada a la venta.</li>
+<li>Verificar que esté contabilizada.</li>
+<li>Verificar que el estado de pago sea <strong>Pagada</strong>.</li>
+<li>Verificar que el saldo pendiente sea 0.</li>
+</ol>
+<h2>7.5 Pagos</h2>
+<ol>
+<li>Ir al módulo de Pagos o al detalle de la factura.</li>
+<li>Verificar el pago registrado.</li>
+<li>Confirmar la cuenta utilizada:
+   - Caja para efectivo.
+   - Banco para tarjeta o transferencia.</li>
+</ol>
+<h2>7.6 Empleados</h2>
+<ol>
+<li>Ir al módulo de Empleados.</li>
+<li>Buscar al empleado por nombre o código.</li>
+<li>Verificar puesto, correo, teléfono, sucursal y estado.</li>
+<li>Confirmar que los empleados creados en Servitotal aparecen en el ERP.</li>
+</ol>
+<h2>7.7 Asistencias y turnos</h2>
+<ol>
+<li>Revisar el módulo de turnos y asistencias o el registro correspondiente.</li>
+<li>Confirmar entrada, salida, horas y sucursal.</li>
+<li>Verificar que el envío de asistencia esté completado en Servitotal.</li>
+</ol>
+<h2>7.8 Inventario</h2>
+<ol>
+<li>Ir al módulo de Inventario.</li>
+<li>Buscar el producto.</li>
+<li>Verificar la cantidad disponible por ubicación o sucursal.</li>
+<li>Realizar una venta en Servitotal y confirmar el descuento si el producto se controla en inventario.</li>
+</ol>
+<h2>7.9 Verificación de datos desde Servitotal</h2>
+<table>
+<thead>
+<tr>
+<th>Dato</th>
+<th>Dónde se captura en Servitotal</th>
+<th>Dónde se verifica en el ERP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Platillo</td>
+<td>Menú</td>
+<td>Productos</td>
+</tr>
+<tr>
+<td>Venta</td>
+<td>Caja al cerrar mesa</td>
+<td>Órdenes de venta</td>
+</tr>
+<tr>
+<td>Factura</td>
+<td>Caja al cerrar mesa</td>
+<td>Facturas</td>
+</tr>
+<tr>
+<td>Pago</td>
+<td>Caja al cerrar mesa</td>
+<td>Pagos / Factura pagada</td>
+</tr>
+<tr>
+<td>Empleado</td>
+<td>Configuración &gt; Personal</td>
+<td>Empleados</td>
+</tr>
+<tr>
+<td>Turno</td>
+<td>Asistencia</td>
+<td>Turnos</td>
+</tr>
+<tr>
+<td>Asistencia</td>
+<td>Asistencia</td>
+<td>Asistencias</td>
+</tr>
+<tr>
+<td>Inventario</td>
+<td>Venta con producto inventariable</td>
+<td>Inventario</td>
+</tr>
+</tbody>
+</table>
+<h1>8. Flujo completo de una venta</h1>
+<h2>8.1 Datos de ejemplo</h2>
+<table>
+<thead>
+<tr>
+<th>Concepto</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Restaurante</td>
+<td>Los Portales (Sucursal Cholula)</td>
+</tr>
+<tr>
+<td>Mesa</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Mesero</td>
+<td>Amauri Garcia</td>
+</tr>
+<tr>
+<td>Platillo 1</td>
+<td>2 × Tacos al pastor a $100.00</td>
+</tr>
+<tr>
+<td>Platillo 2</td>
+<td>1 × Agua de horchata a $35.00</td>
+</tr>
+<tr>
+<td>Subtotal</td>
+<td>$235.00</td>
+</tr>
+<tr>
+<td>IVA 16 %</td>
+<td>$37.60</td>
+</tr>
+<tr>
+<td>Propina 10 %</td>
+<td>$23.50</td>
+</tr>
+<tr>
+<td>Total</td>
+<td>$296.10</td>
+</tr>
+<tr>
+<td>Método de pago</td>
+<td>Tarjeta</td>
+</tr>
+</tbody>
+</table>
+<h2>8.2 Pasos</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Paso</th>
+<th>Acción</th>
+<th>Resultado esperado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td>Iniciar sesión como administrador</td>
+<td>Entra al panel</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td>Verificar suscripción activa</td>
+<td>Acceso al panel</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td>Crear o verificar platillos</td>
+<td>Menú actualizado</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>Verificar producto en el ERP</td>
+<td>Producto visible</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td>Crear empleado mesero</td>
+<td>Empleado en el ERP</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td>Registrar entrada del mesero</td>
+<td>Turno abierto</td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td>Abrir mesa 3</td>
+<td>Mesa ocupada</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td>Agregar 2 tacos y 1 horchata</td>
+<td>Carrito con total</td>
+</tr>
+<tr>
+<td style="text-align: right;">9</td>
+<td>Enviar a caja</td>
+<td>Mesa por pagar</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td>Cobrar con tarjeta y propina del 10 %</td>
+<td>Venta cerrada</td>
+</tr>
+<tr>
+<td style="text-align: right;">11</td>
+<td>Revisar la cola de envíos</td>
+<td>Envío completado</td>
+</tr>
+<tr>
+<td style="text-align: right;">12</td>
+<td>Revisar la orden de venta en el ERP</td>
+<td>Venta con total $296.10</td>
+</tr>
+<tr>
+<td style="text-align: right;">13</td>
+<td>Revisar la factura</td>
+<td>Pagada, sin saldo</td>
+</tr>
+<tr>
+<td style="text-align: right;">14</td>
+<td>Revisar el pago</td>
+<td>Pago en banco</td>
+</tr>
+<tr>
+<td style="text-align: right;">15</td>
+<td>Revisar el inventario</td>
+<td>Existencias descontadas, si aplica</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td>Registrar salida del mesero</td>
+<td>Horas calculadas</td>
+</tr>
+</tbody>
+</table>
+<h1>9. Cómo se actualizan los datos</h1>
+<p>La tarea solicita demostrar que funciona la actualización de datos realizada desde el ERP o desde la base de datos que utiliza el sitio web. El proyecto permite demostrarlo en ambos sentidos.</p>
+<h2>9.1 Cambios en el sitio que se ven al instante</h2>
+<p>El sitio se actualiza en tiempo real: cuando cambia un dato, la pantalla se actualiza sin recargar.</p>
+<table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Dónde se modifica</th>
+<th>Resultado visible</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cambiar la disponibilidad de un platillo</td>
+<td>Menú del restaurante</td>
+<td>El platillo aparece o desaparece del menú público y del punto de venta</td>
+</tr>
+<tr>
+<td>Crear una orden</td>
+<td>Órdenes del sitio</td>
+<td>La mesa cambia a ocupada y la comanda aparece en Caja</td>
+</tr>
+<tr>
+<td>Cambiar el estado a “por pagar”</td>
+<td>Órdenes del sitio</td>
+<td>La mesa cambia a Por pagar</td>
+</tr>
+<tr>
+<td>Cerrar la venta</td>
+<td>Órdenes e historial de ventas</td>
+<td>La mesa vuelve a disponible y la venta aparece en reportes</td>
+</tr>
+<tr>
+<td>Crear un empleado</td>
+<td>Personal</td>
+<td>El empleado aparece en la lista del personal</td>
+</tr>
+<tr>
+<td>Registrar un turno</td>
+<td>Turnos del personal</td>
+<td>La asistencia muestra entrada, salida y horas</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Prueba recomendada para la presentación:</strong></p>
+<ol>
+<li>Abrir el menú público en un teléfono.</li>
+<li>Desde el panel de administración, desactivar un platillo.</li>
+<li>El platillo desaparece del menú público sin recargar.</li>
+<li>Volver a activarlo y aparece de nuevo.</li>
+</ol>
+<h2>9.2 Cambios en el ERP que se reflejan en el sitio</h2>
+<p>El ERP puede consultarse para conocer las existencias reales de cada producto. El sitio puede mostrar esa disponibilidad y marcar productos agotados.</p>
+<p>Para demostrarlo:</p>
+<ol>
+<li>En el ERP, ajustar la existencia de un producto que se controle en inventario.</li>
+<li>Consultar la disponibilidad desde el sitio.</li>
+<li>Observar el cambio en la cantidad disponible.</li>
+<li>Si el bloqueo por inventario está activado en la configuración, el punto de venta marca el platillo como agotado cuando la existencia llega a cero.</li>
+</ol>
+<blockquote>
+<p><strong>Nota:</strong> El bloqueo por inventario está desactivado por defecto para evitar falsos agotados. Se activa en la configuración del servidor y requiere existencias iniciales en el ERP.</p>
+</blockquote>
+<h2>9.3 Datos que el sitio envía al ERP</h2>
+<table>
+<thead>
+<tr>
+<th>Acción en Servitotal</th>
+<th>Acción enviada al ERP</th>
+<th>Resultado en el ERP</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Guardar un platillo</td>
+<td>Alta o actualización de producto</td>
+<td>Producto creado o actualizado</td>
+</tr>
+<tr>
+<td>Eliminar un platillo</td>
+<td>Baja de producto</td>
+<td>Producto eliminado o archivado</td>
+</tr>
+<tr>
+<td>Crear un empleado</td>
+<td>Alta o actualización de empleado</td>
+<td>Empleado creado o actualizado</td>
+</tr>
+<tr>
+<td>Registrar entrada o salida</td>
+<td>Asistencia y turno</td>
+<td>Turno y asistencia registrados</td>
+</tr>
+<tr>
+<td>Cerrar una mesa</td>
+<td>Venta completa</td>
+<td>Orden de venta, factura, pago e inventario</td>
+</tr>
+<tr>
+<td>Consumo manual</td>
+<td>Descuento de inventario</td>
+<td>Existencias descontadas</td>
+</tr>
+</tbody>
+</table>
+<h1>10. Seguridad y accesos</h1>
+<h2>10.1 Inicio de sesión y roles</h2>
+<ul>
+<li>El inicio de sesión se realiza con Firebase.</li>
+<li>El administrador debe verificar su correo.</li>
+<li>El personal es creado por el administrador y puede iniciar sesión con la contraseña asignada.</li>
+<li>El personal no puede acceder a las pantallas de administración.</li>
+<li>Cuando se revoca el acceso a un empleado, se marca como inactivo y se bloquea en la base de datos, en los servicios y en la pantalla.</li>
+</ul>
+<h2>10.2 Reglas de acceso a los datos</h2>
+<p>Las reglas de la base de datos:</p>
+<ul>
+<li>Permiten la lectura pública únicamente del menú.</li>
+<li>Limitan la edición del restaurante y del menú al dueño.</li>
+<li>Impiden que un usuario cambie su propio rol, restaurante o estado.</li>
+<li>Permiten al dueño administrar a su personal.</li>
+<li>Bloquean a los usuarios inactivos.</li>
+<li>Limitan los envíos al ERP según el rol.</li>
+</ul>
+<h2>10.3 Protección de la conexión con el ERP</h2>
+<ul>
+<li>El ERP solo acepta solicitudes del servidor del sitio mediante una clave de acceso.</li>
+<li>La clave se guarda en el servidor, nunca en el navegador.</li>
+<li>Cada envío tiene una clave única para evitar duplicados.</li>
+<li>Los servicios internos del sitio verifican la sesión del usuario.</li>
+<li>La tarea programada que procesa los envíos requiere una clave secreta.</li>
+<li>Los servicios de integración validan que el usuario pertenezca al restaurante y esté activo.</li>
+</ul>
+<h2>10.4 Pagos</h2>
+<ul>
+<li>El pago exige una sesión iniciada.</li>
+<li>El usuario se toma de la sesión verificada, no de los datos que envía el navegador.</li>
+<li>La activación consulta la sesión real en Stripe.</li>
+<li>Se valida que la sesión pertenezca al usuario y que el pago esté confirmado.</li>
+<li>La página de confirmación no confía en el plan que aparece en la dirección.</li>
+</ul>
+<h2>10.5 Correo y contacto</h2>
+<ul>
+<li>Los servicios de correo verifican la sesión del usuario.</li>
+<li>El formulario de contacto tiene validación, un campo trampa contra spam y un límite de intentos.</li>
+<li>Los correos se envían a la dirección configurada, no a direcciones arbitrarias.</li>
+</ul>
+<h2>10.6 Credenciales</h2>
+<ul>
+<li>Las credenciales se guardan en el archivo de configuración del servidor.</li>
+<li>No se suben al repositorio.</li>
+<li>Las llaves de acceso están excluidas del repositorio.</li>
+<li>No se exponen claves de Stripe, Resend, Firebase ni del ERP en el navegador.</li>
+</ul>
+<h1>11. Cómo se envían los datos al ERP</h1>
+<h2>11.1 Pasos del envío</h2>
+<ol>
+<li>La operación se guarda en la base de datos del sitio.</li>
+<li>En la misma operación se guarda un aviso de envío pendiente.</li>
+<li>El sitio intenta enviarlo al ERP de inmediato.</li>
+<li>Una tarea programada revisa cada minuto los envíos pendientes.</li>
+<li>Si el ERP no responde, el envío se reintenta con esperas cada vez mayores.</li>
+<li>Si se agotan los intentos, el envío queda como error definitivo y puede reintentarse manualmente.</li>
+</ol>
+<h2>11.2 Estados de un envío</h2>
+<table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Significado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pendiente</td>
+<td>Envío nuevo listo para procesarse</td>
+</tr>
+<tr>
+<td>En proceso</td>
+<td>El envío está siendo atendido</td>
+</tr>
+<tr>
+<td>Reintento</td>
+<td>Falló temporalmente y se volverá a intentar</td>
+</tr>
+<tr>
+<td>Completado</td>
+<td>El ERP recibió y procesó el envío</td>
+</tr>
+<tr>
+<td>Error definitivo</td>
+<td>Se agotaron los intentos o el error no se puede reintentar</td>
+</tr>
+</tbody>
+</table>
+<h2>11.3 Acciones que se envían al ERP</h2>
+<table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Origen</th>
+<th>Destino</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alta o actualización de producto</td>
+<td>Menú</td>
+<td>Productos del ERP</td>
+</tr>
+<tr>
+<td>Baja de producto</td>
+<td>Menú</td>
+<td>Productos del ERP</td>
+</tr>
+<tr>
+<td>Alta o actualización de empleado</td>
+<td>Personal</td>
+<td>Empleados del ERP</td>
+</tr>
+<tr>
+<td>Asistencia</td>
+<td>Asistencia</td>
+<td>Asistencias</td>
+</tr>
+<tr>
+<td>Turno</td>
+<td>Asistencia</td>
+<td>Turnos</td>
+</tr>
+<tr>
+<td>Venta completada</td>
+<td>Caja</td>
+<td>Ventas, facturas, pagos e inventario</td>
+</tr>
+<tr>
+<td>Consumo de inventario</td>
+<td>Ajuste manual</td>
+<td>Inventario</td>
+</tr>
+</tbody>
+</table>
+<h2>11.4 Cómo se evitan duplicados</h2>
+<ul>
+<li>Cada envío tiene una clave única.</li>
+<li>El ERP recibe esa clave y evita duplicar ventas, facturas o pagos.</li>
+<li>La venta usa el identificador de la orden del sitio como referencia estable.</li>
+</ul>
+<h2>11.5 Revisión del estado</h2>
+<ul>
+<li>La tarjeta de integración muestra contadores y los últimos errores.</li>
+<li>El ERP tiene una pantalla de revisión con el estado de la base de datos, las tablas, la configuración y los conteos.</li>
+<li>El equipo técnico puede revisar los registros del sitio, del ERP y de la cola de envíos.</li>
+</ul>
+<h1>12. Operación y mantenimiento</h1>
+<h2>12.1 Configuración del servidor</h2>
+<p>El equipo técnico configura en el servidor:</p>
+<ul>
+<li>La dirección y la clave de acceso del ERP.</li>
+<li>La sucursal por defecto.</li>
+<li>Las credenciales de Firebase para procesar la cola y activar suscripciones.</li>
+<li>La clave de Stripe para los pagos.</li>
+<li>La clave de Resend para los correos.</li>
+<li>El correo de contacto.</li>
+<li>El bloqueo por inventario, si se desea activar.</li>
+</ul>
+<h2>12.2 Registros de actividad</h2>
+<p>El equipo técnico puede revisar:</p>
+<ul>
+<li>Los registros del sitio web.</li>
+<li>Los registros del ERP.</li>
+<li>Los registros de la cola de envíos.</li>
+<li>El diagnóstico de la integración desde el panel de administración.</li>
+</ul>
+<h2>12.3 Respaldos</h2>
+<ul>
+<li>La base del sitio se respalda desde Firebase.</li>
+<li>La base del ERP se respalda con una copia de seguridad programada.</li>
+<li>Las credenciales y llaves se guardan en un lugar seguro fuera del repositorio.</li>
+</ul>
+<h2>12.4 Actualizaciones</h2>
+<ol>
+<li>Hacer un respaldo.</li>
+<li>Actualizar el sitio y el ERP con la nueva versión.</li>
+<li>Instalar dependencias y compilar el sitio.</li>
+<li>Aplicar los cambios de base de datos del ERP.</li>
+<li>Reiniciar los procesos.</li>
+<li>Verificar la revisión de estado del ERP y la tarjeta de integración.</li>
+</ol>
+<h1>13. Estado final y siguientes pasos</h1>
+<p>La versión final de Servitotal cubre el ciclo completo del restaurante: registro, suscripción, configuración, menú, personal, asistencias, mesas, órdenes, caja, reportes y conexión con AureusERP. La integración no solo envía la venta: también crea la factura, registra el pago, actualiza el inventario y devuelve el estado a la plataforma mediante la cola de envíos.</p>
+<p>Siguientes pasos sugeridos:</p>
+<ul>
+<li>Facturación fiscal electrónica (CFDI) ante el SAT.</li>
+<li>Aplicación móvil para meseros.</li>
+<li>Programa de lealtad para clientes.</li>
+<li>Reportería avanzada por sucursal y comparativos entre periodos.</li>
+</ul>
+<div class="doc-footer">Servitotal · Negocios Electrónicos II · Instituto Tecnológico de Puebla · 2026</div>
+</body>
+</html>
